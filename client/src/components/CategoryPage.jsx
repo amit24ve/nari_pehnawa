@@ -563,39 +563,42 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
         <style>{`@media(max-width:767px){.cat-hero{height:clamp(280px, 64vw, 400px)!important;}} @media(min-width:768px){.cat-hero{height:540px!important;}}`}</style>
 
         {/* Background image */}
-        <img
-          src={resolveImageUrl(categoryInfo?.image || (slug === "sale" ? flashSale?.banner_image : null), DEFAULT_HERO_FALLBACK)}
-          alt={categoryInfo?.name || (slug === "sale" ? (flashSale?.title || "Festive Flash Sale") : displayName)}
-          className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
-          style={{ objectPosition: "center top" }}
-          onError={(e) => {
-            e.currentTarget.onerror = null;
-            e.currentTarget.src = DEFAULT_HERO_FALLBACK;
-          }}
+        <SmartImage
+          src={resolveImageUrl(
+            categoryInfo?.image || (slug === "sale" ? flashSale?.banner_image : null),
+            "",
+            categoryInfo?.updated_at || flashSale?.updated_at
+          )}
+          alt={categoryInfo?.name || (slug === "sale" ? (flashSale?.title || "Mega Sale") : displayName)}
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
+          wrapperClassName="absolute inset-0 w-full h-full"
+          className="w-full h-full object-cover object-top transition-opacity duration-700"
         />
 
-        {/* Dark gradient overlay */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: slug === "sale"
-              ? "linear-gradient(to top, rgba(10,15,28,0.92) 0%, rgba(10,15,28,0.6) 50%, rgba(0,0,0,0.4) 100%)"
-              : "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 50%, rgba(0,0,0,0.2) 100%)",
-          }}
-        />
+        {slug !== "sale" && (
+          <>
+            {/* Dark gradient overlay */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background: "linear-gradient(to top, rgba(0,0,0,0.88) 0%, rgba(0,0,0,0.45) 50%, rgba(0,0,0,0.2) 100%)",
+              }}
+            />
 
-        {/* Decorative accents */}
-        <div
-          className="absolute top-6 right-10 w-40 h-40 rounded-full blur-3xl pointer-events-none"
-          style={{ background: "rgba(255,255,255,0.05)" }}
-        />
-        <div
-          className="absolute -bottom-10 -left-10 w-60 h-40 rounded-full blur-3xl pointer-events-none"
-          style={{ background: "rgba(139,0,0,0.2)" }}
-        />
+            {/* Decorative accents */}
+            <div
+              className="absolute top-6 right-10 w-40 h-40 rounded-full blur-3xl pointer-events-none"
+              style={{ background: "rgba(255,255,255,0.05)" }}
+            />
+            <div
+              className="absolute -bottom-10 -left-10 w-60 h-40 rounded-full blur-3xl pointer-events-none"
+              style={{ background: "rgba(139,0,0,0.2)" }}
+            />
 
-        {/* ─ Main content — Perfectly centered vertically and horizontally ─ */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 z-10 pointer-events-none">
+            {/* ─ Main content — Perfectly centered vertically and horizontally ─ */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 z-10 pointer-events-none">
           <div className="pointer-events-auto flex flex-col items-center max-w-3xl mx-auto">
             {/* Heading */}
             <h1
@@ -672,6 +675,8 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
 
       {/* ── LUXURY HORIZONTAL DIRECT DROPDOWN FILTER BAR (Directly Below Hero) ── */}
