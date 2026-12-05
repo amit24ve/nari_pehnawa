@@ -260,26 +260,26 @@ const Categories = () => {
                   }}
                   className="flex-shrink-0 flex flex-col items-center group cursor-pointer text-center relative w-[130px] sm:w-[145px] md:w-[155px]"
                 >
-                  {/* ── Stable 1:1 Circular Garment Frame with 3D Maroon/Black/White Border ── */}
-                  <div className="relative z-20 w-[116px] h-[116px] sm:w-[128px] sm:h-[128px] md:w-[140px] md:h-[140px] aspect-square mb-[-14px] sm:mb-[-16px] flex-shrink-0 transition-transform duration-300 ease-out group-hover:-translate-y-2">
+                  {/* ── Stable Garment Frame with 3D Maroon/Black/White Border (Original Oval Shape) ── */}
+                  <div className="relative z-20 w-[114px] h-[130px] sm:w-[126px] sm:h-[144px] md:w-[136px] md:h-[156px] mb-[-16px] sm:mb-[-18px] flex-shrink-0 transition-transform duration-300 ease-out group-hover:-translate-y-2">
                     {/* 3D Multi-Layer Metallic Border (Maroon, Black, White gleam) */}
                     <div
-                      className="w-full h-full aspect-square rounded-full p-[3px] np-3d-border shadow-md"
+                      className="w-full h-full rounded-full p-[3px] np-3d-border shadow-md"
                       style={{
                         boxShadow:
                           "0 8px 18px -4px rgba(0, 0, 0, 0.2), 0 3px 8px rgba(120, 0, 22, 0.22)",
                       }}
                     >
-                      {/* Inner Circular Garment Frame */}
-                      <div className="w-full h-full aspect-square rounded-full overflow-hidden bg-white relative">
+                      {/* Inner Oval Garment Frame */}
+                      <div className="w-full h-full rounded-full overflow-hidden bg-white relative">
                         <SmartImage
                           src={catImg}
                           alt={category.name}
-                          width={140}
-                          height={140}
+                          width={136}
+                          height={156}
                           loading={index < 5 ? "eager" : "lazy"}
-                          wrapperClassName="w-full h-full aspect-square rounded-full"
-                          style={{ objectPosition: category.image_position || "center center" }}
+                          wrapperClassName="w-full h-full rounded-full"
+                          style={{ objectPosition: category.image_position || "center top" }}
                           className={`w-full h-full rounded-full transition-transform duration-500 ease-out group-hover:scale-108 pointer-events-none ${
                             category.image_fit === "contain" ? "object-contain p-1.5" : "object-cover"
                           }`}
