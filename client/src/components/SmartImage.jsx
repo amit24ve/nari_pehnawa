@@ -13,7 +13,7 @@ export default function SmartImage({
   alt = "",
   version = null,
   className = "",
-  wrapperClassName = "",
+  wrapperClassName = "w-full h-full",
   loading = "lazy",
   decoding = "async",
   width,
@@ -60,7 +60,7 @@ export default function SmartImage({
             setStatus("error");
             if (externalOnError) externalOnError(e);
           }}
-          className={`${className} transition-opacity duration-300 ${
+          className={`block ${className} transition-opacity duration-300 ${
             status === "loaded" ? "opacity-100" : "opacity-0"
           }`}
           {...rest}
