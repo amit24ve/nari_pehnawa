@@ -72,15 +72,7 @@ app.add_middleware(
     allow_origins=ALLOWED_CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=[
-        "Content-Type",
-        "Authorization",
-        "Accept",
-        "Origin",
-        "X-Requested-With",
-        "Cache-Control",
-        "Pragma",
-    ],
+    allow_headers=["*"],
     expose_headers=["Content-Disposition", "X-Cache-Version"],
     max_age=86400,
 )

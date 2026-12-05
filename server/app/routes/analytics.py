@@ -8,6 +8,7 @@ from bson import ObjectId
 
 from app.database import get_database
 from app.security import require_admin
+from app.utils.timezone import now_utc
 from app.database.schemas.analytics_models import (
     GeoData, DeviceData, UtmParameters, TrafficData, PerformanceData, SecurityData,
     VisitorCreate, SessionCreate, PageViewCreate, ClickHeatmapCreate, CustomEventCreate,

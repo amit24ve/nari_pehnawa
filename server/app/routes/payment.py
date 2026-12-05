@@ -373,10 +373,10 @@ def _validate_and_recalculate_order_pricing(order_data: dict, db, user_id: Optio
             str(prod.get("deal_type") or "").lower() == "bogo"
             or "bogo" in str(prod.get("deal_text") or "").lower()
         )
-        now_utc = datetime.now(timezone.utc)
+        now_dt = datetime.now(timezone.utc)
         start_dt = _parse_iso_datetime(prod.get("bogo_start_date"))
         end_dt = _parse_iso_datetime(prod.get("bogo_end_date"))
-        within_schedule = (not start_dt or now_utc >= start_dt) and (not end_dt or now_utc <= end_dt)
+        within_schedule = (not start_dt or now_dt >= start_dt) and (not end_dt or now_dt <= end_dt)
         is_visible = prod.get("offer_visibility") is not False
         is_bogo = is_bogo_type and within_schedule and is_visible
         if is_bogo:
