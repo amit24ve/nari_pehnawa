@@ -84,6 +84,46 @@ const Navbar = () => {
   const headerRef = useRef(null);
   const profileDropdownRef = useRef(null);
 
+  // Lock background page scroll & support Escape key when mobile drawer is open (iOS + Android safe)
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const prevBodyStyle = {
+      position: document.body.style.position,
+      top: document.body.style.top,
+      width: document.body.style.width,
+      overflow: document.body.style.overflow,
+      touchAction: document.body.style.touchAction,
+    };
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = "100%";
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setIsMobileMenuOpen(false);
+        setMobileSubmenu(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.position = prevBodyStyle.position;
+      document.body.style.top = prevBodyStyle.top;
+      document.body.style.width = prevBodyStyle.width;
+      document.body.style.overflow = prevBodyStyle.overflow;
+      document.body.style.touchAction = prevBodyStyle.touchAction;
+      window.scrollTo(0, scrollY);
+    };
+  }, [isMobileMenuOpen]);
+
   // ── Fetch categories from backend (dynamic navbar) ──
   const fetchNavbarCategories = () => {
     fetch(`${API_BASE_URL}/categories/?is_active=true&_t=${Date.now()}`)
@@ -924,6 +964,8 @@ const Navbar = () => {
                 className="lg:hidden p-1.5 text-gray-600 hover:text-[#8B0000] hover:bg-[#fff0f0] rounded-lg transition-colors flex-shrink-0"
                 onClick={() => setIsMobileMenuOpen(true)}
                 aria-label="Open menu"
+                aria-expanded={isMobileMenuOpen}
+                aria-controls="mobile-nav-drawer"
               >
                 <Menu className="w-5 h-5 sm:w-6 sm:h-6" />
               </button>
@@ -1000,13 +1042,20 @@ const Navbar = () => {
       {isMobileMenuOpen && (
         <>
           <div
-            className="fixed inset-0 bg-black/60 z-40"
+            className="fixed inset-0 bg-black/60 z-40 touch-none"
+            aria-hidden="true"
             onClick={() => {
               setIsMobileMenuOpen(false);
               setMobileSubmenu(null);
             }}
           />
-          <div className="fixed top-0 left-0 h-full w-[80%] max-w-sm bg-white z-50 flex flex-col overflow-hidden">
+          <div
+            id="mobile-nav-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile Navigation"
+            className="fixed top-0 left-0 h-full w-[80%] max-w-sm bg-white z-50 flex flex-col overflow-hidden"
+          >
             {/* ═══ Drawer header — swaps title when inside a submenu ═══ */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 flex-shrink-0">
               {mobileSubmenu ? (
@@ -1030,6 +1079,7 @@ const Navbar = () => {
                   setIsMobileMenuOpen(false);
                   setMobileSubmenu(null);
                 }}
+                aria-label="Close menu"
                 className="p-1.5 text-gray-500 hover:text-gray-900"
               >
                 <X className="w-5 h-5" />
@@ -1037,7 +1087,7 @@ const Navbar = () => {
             </div>
 
             {/* ═══ Sliding panel container (3 panels: top-level → submenu → sub-submenu) ═══ */}
-            <div className="flex-1 overflow-y-auto relative">
+            <div className="flex-1 overflow-y-auto overscroll-contain relative">
               <div
                 className="flex w-[300%] h-full transition-transform duration-300 ease-in-out"
                 style={{
@@ -1355,11 +1405,7 @@ const Navbar = () => {
         </>
       )}
 
-      <LoginModal
-        key={isLoginModalOpen ? loginModalMode : "closed"}
-        isOpen={isLoginModalOpen}
-        onClose={closeLoginModal}
-      />
+      {/* Centralized LoginModal is mounted at root in App.jsx */}
 
       {/* ══════════════════════════════════════
           INTERACTIVE ORDER TRACKING LOOKUP MODAL

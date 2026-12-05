@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDateTime } from "../utils/dateTime";
 import {
   Building2,
   MapPin,
@@ -260,7 +261,7 @@ const SellerWarehouse = () => {
           </div>
           <div className="text-[11px] text-slate-500">
             {warehouseData.shiprocket_synced_at
-              ? `Last synced: ${new Date(warehouseData.shiprocket_synced_at).toLocaleDateString()}`
+              ? `Last synced: ${formatIndianDateTime(warehouseData.shiprocket_synced_at)}`
               : "Auto-synced during first order fulfillment"}
           </div>
         </div>

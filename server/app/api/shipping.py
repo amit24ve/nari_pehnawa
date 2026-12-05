@@ -24,16 +24,19 @@ that they're an admin) before returning data.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
+import re
 from typing import List, Optional
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 from pymongo.database import Database
 
 from app.database import get_database
 from app.database.repositories.shipping_repository import ShippingRepository
 from app.models.shipping import ShippingEvent, ShippingInfo
+from app.utils.timezone import now_utc
 from app.schemas.shipping import (
     CancelShipmentRequest,
     CancelShipmentResponse,
@@ -208,7 +211,7 @@ async def schedule_pickup(
         raise HTTPException(status_code=502, detail=str(exc))
 
     order = await repo.find_order_by_shipment_id(payload.shipment_id)
-    scheduled_date = payload.pickup_date or datetime.now().strftime("%Y-%m-%d")
+    scheduled_date = payload.pickup_date or now_utc().strftime("%Y-%m-%d")
     if order:
         await repo.update_shipping_info(
             str(order["_id"]),
@@ -307,7 +310,7 @@ async def cancel_shipment(
                     "shipping.shipment_status": "cancelled",
                     "shipment_status": "cancelled",
                     "status": "cancelled",
-                    "updated_at": datetime.now()
+                    "updated_at": now_utc()
                 }}
             )
         except Exception:
@@ -528,17 +531,325 @@ async def reassign_courier(
 # ── Full pipeline trigger (used automatically after payment, and manually) ──
 
 
+class PickupLocationPayload(BaseModel):
+    pickup_location: str = Field(..., min_length=2, max_length=60)
+    name: str = Field(..., min_length=2)
+    email: str = Field(..., min_length=3)
+    phone: str = Field(..., min_length=10, max_length=15)
+    address: str = Field(..., min_length=5)
+    address_2: Optional[str] = ""
+    city: str = Field(..., min_length=2)
+    state: str = Field(..., min_length=2)
+    country: str = "India"
+    pin_code: str = Field(..., min_length=6, max_length=6)
+    warehouse_id: Optional[str] = None
+    location_type: Optional[str] = "warehouse"  # "warehouse" | "home" | "business" | "seller"
+    is_default: bool = False
+    is_active: bool = True
+
+
+class PickupLocationUpdatePayload(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    address: Optional[str] = None
+    address_2: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    pin_code: Optional[str] = None
+    warehouse_id: Optional[str] = None
+    location_type: Optional[str] = None
+    is_default: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+async def _collect_dynamic_pickup_locations(db, sr: ShiprocketService, include_inactive: bool = True) -> dict:
+    """Merge DB warehouses, seller pickup locations, and Shiprocket pickup addresses without duplicates."""
+    wh_doc = db["admin_settings"].find_one({"key": "removed_warehouses"}, {"_id": 0, "locations": 1})
+    removed_wh = {str(r).strip().lower() for r in (wh_doc.get("locations") if wh_doc else ["home-1"])}
+
+    sr_locations = []
+    sync_status = "synced"
+    sync_error = None
+    try:
+        sr_locations = await sr.get_pickup_locations() or []
+    except ShiprocketAPIError as exc:
+        sync_status = "degraded"
+        sync_error = str(exc)
+    except Exception as exc:
+        sync_status = "degraded"
+        sync_error = f"Shiprocket unavailable: {exc}"
+
+    sr_by_code = {}
+    for loc in sr_locations:
+        code = str(loc.get("pickup_location") or "").strip()
+        if not code:
+            continue
+        code_lower = code.lower()
+        city_lower = str(loc.get("city") or "").lower()
+        if code_lower in removed_wh or code_lower == "home-1" or "allahabad" in city_lower or "prayagraj" in city_lower:
+            continue
+        sr_by_code[code_lower] = loc
+
+    merged_by_code = {}
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    # 1. Internal warehouses (single source of truth for warehouse mapping)
+    for wh in db["warehouses"].find({}).sort("is_default", -1):
+        code = str(wh.get("pickup_location") or wh.get("code") or "").strip()
+        if not code:
+            continue
+        code_lower = code.lower()
+        city_lower = str(wh.get("city") or "").lower()
+        if code_lower in removed_wh or code_lower == "home-1" or "allahabad" in city_lower or "prayagraj" in city_lower:
+            continue
+        if not include_inactive and wh.get("is_active") is False:
+            continue
+
+        sr_match = sr_by_code.get(code_lower)
+        sr_id = (sr_match or {}).get("id") or wh.get("shiprocket_pickup_id")
+        if sr_match and sr_match.get("id") and wh.get("shiprocket_pickup_id") != sr_match.get("id"):
+            db["warehouses"].update_one(
+                {"_id": wh["_id"]},
+                {"$set": {"shiprocket_pickup_id": sr_match.get("id"), "shiprocket_synced": True, "updated_at": now_iso}},
+            )
+
+        merged_by_code[code_lower] = {
+            "id": str(wh["_id"]),
+            "warehouse_id": str(wh["_id"]),
+            "shiprocket_pickup_id": sr_id,
+            "pickup_location": code,
+            "name": wh.get("contact_name") or wh.get("name") or code,
+            "phone": wh.get("phone") or "",
+            "email": wh.get("email") or "",
+            "address": wh.get("address") or "",
+            "city": wh.get("city") or "",
+            "state": wh.get("state") or "",
+            "pin_code": str(wh.get("pincode") or wh.get("pin_code") or ""),
+            "country": wh.get("country") or "India",
+            "location_type": wh.get("location_type") or "warehouse",
+            "is_active": wh.get("is_active", True),
+            "is_default": bool(wh.get("is_default")),
+            "is_primary_location": bool(wh.get("is_default") or (sr_match or {}).get("is_primary_location")),
+            "shiprocket_synced": bool(sr_match or wh.get("shiprocket_synced")),
+            "source": "warehouse",
+        }
+
+    # 2. Active seller pickup addresses (if registered)
+    for seller in db["sellers"].find({"status": {"$in": ["approved", "active"]}}):
+        s_code = str(seller.get("pickup_location") or (seller.get("warehouse") or {}).get("pickup_location") or "").strip()
+        if not s_code or s_code.lower() in removed_wh or s_code.lower() in merged_by_code:
+            continue
+        sr_match = sr_by_code.get(s_code.lower())
+        merged_by_code[s_code.lower()] = {
+            "id": f"seller:{seller['_id']}",
+            "warehouse_id": str(seller["_id"]),
+            "shiprocket_pickup_id": (sr_match or {}).get("id"),
+            "pickup_location": s_code,
+            "name": seller.get("business_name") or seller.get("name") or s_code,
+            "phone": seller.get("phone") or "",
+            "email": seller.get("email") or "",
+            "address": seller.get("address") or "",
+            "city": seller.get("city") or "",
+            "state": seller.get("state") or "",
+            "pin_code": str(seller.get("pincode") or seller.get("pin_code") or ""),
+            "country": "India",
+            "location_type": "seller",
+            "is_active": True,
+            "is_default": False,
+            "is_primary_location": False,
+            "shiprocket_synced": bool(sr_match),
+            "source": "seller",
+        }
+
+    # 3. Any Shiprocket-only pickup locations not yet in DB warehouses
+    for code_lower, loc in sr_by_code.items():
+        if code_lower in merged_by_code:
+            continue
+        merged_by_code[code_lower] = {
+            "id": str(loc.get("id") or code_lower),
+            "warehouse_id": None,
+            "shiprocket_pickup_id": loc.get("id"),
+            "pickup_location": loc.get("pickup_location"),
+            "name": loc.get("name") or loc.get("pickup_location"),
+            "phone": loc.get("phone") or "",
+            "email": loc.get("email") or "",
+            "address": loc.get("address") or "",
+            "city": loc.get("city") or "",
+            "state": loc.get("state") or "",
+            "pin_code": str(loc.get("pin_code") or ""),
+            "country": loc.get("country") or "India",
+            "location_type": "shiprocket",
+            "is_active": loc.get("status", 1) in (1, True, "1", "active"),
+            "is_default": bool(loc.get("is_primary_location")),
+            "is_primary_location": bool(loc.get("is_primary_location")),
+            "shiprocket_synced": True,
+            "source": "shiprocket",
+        }
+
+    locations = sorted(
+        merged_by_code.values(),
+        key=lambda x: (not x.get("is_default"), not x.get("is_primary_location"), str(x.get("pickup_location") or "").lower()),
+    )
+    return {
+        "success": True,
+        "locations": locations,
+        "total": len(locations),
+        "sync_status": sync_status,
+        "sync_error": sync_error,
+    }
+
+
 @router.get("/pickup-locations")
 async def get_pickup_locations(
+    include_inactive: bool = Query(True),
     current_user: dict = Depends(require_admin),
     sr: ShiprocketService = Depends(get_shiprocket_service),
 ):
-    """List all registered pickup addresses/warehouses from Shiprocket (Admin only)."""
+    """List all dynamic pickup locations merged from warehouses, sellers, and Shiprocket (Admin only)."""
+    return await _collect_dynamic_pickup_locations(get_database(), sr, include_inactive=include_inactive)
+
+
+@router.post("/pickup-locations/sync")
+async def sync_pickup_locations(
+    current_user: dict = Depends(require_admin),
+    sr: ShiprocketService = Depends(get_shiprocket_service),
+):
+    """Force-refresh pickup locations from Shiprocket and sync internal warehouse IDs."""
+    return await _collect_dynamic_pickup_locations(get_database(), sr, include_inactive=True)
+
+
+@router.post("/pickup-locations", status_code=201)
+async def create_pickup_location(
+    payload: PickupLocationPayload,
+    current_user: dict = Depends(require_admin),
+    sr: ShiprocketService = Depends(get_shiprocket_service),
+):
+    """Create or update a dynamic pickup location in DB warehouses and sync with Shiprocket without duplicates."""
+    db = get_database()
+    clean_code = re.sub(r"[^A-Za-z0-9_-]", "_", payload.pickup_location.strip())
+    if not clean_code:
+        raise HTTPException(status_code=400, detail="Invalid pickup location code")
+
+    if not re.match(r"^\d{6}$", payload.pin_code.strip()):
+        raise HTTPException(status_code=400, detail="Valid 6-digit pincode is required")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if payload.is_default:
+        db["warehouses"].update_many({}, {"$set": {"is_default": False}})
+
+    sr_id = None
+    sr_synced = False
+    sr_warning = None
     try:
-        locations = await sr.get_pickup_locations()
-        return {"success": True, "locations": locations}
-    except ShiprocketAPIError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        sr_res = await sr.add_pickup_location({
+            "pickup_location": clean_code,
+            "name": payload.name.strip(),
+            "email": payload.email.strip(),
+            "phone": payload.phone.strip(),
+            "address": payload.address.strip(),
+            "address_2": (payload.address_2 or "").strip(),
+            "city": payload.city.strip(),
+            "state": payload.state.strip(),
+            "country": payload.country.strip() or "India",
+            "pin_code": payload.pin_code.strip(),
+        })
+        sr_id = (sr_res or {}).get("address", {}).get("id") or (sr_res or {}).get("pickup_id")
+        sr_synced = True
+    except Exception as exc:
+        sr_warning = str(exc)
+
+    existing = db["warehouses"].find_one({"pickup_location": {"$regex": f"^{re.escape(clean_code)}$", "$options": "i"}})
+    doc = {
+        "pickup_location": clean_code,
+        "name": payload.name.strip(),
+        "contact_name": payload.name.strip(),
+        "email": payload.email.strip(),
+        "phone": payload.phone.strip(),
+        "address": payload.address.strip(),
+        "city": payload.city.strip(),
+        "state": payload.state.strip(),
+        "pincode": payload.pin_code.strip(),
+        "country": payload.country.strip() or "India",
+        "location_type": payload.location_type or "warehouse",
+        "is_default": payload.is_default,
+        "is_active": payload.is_active,
+        "shiprocket_synced": sr_synced,
+        "updated_at": now_iso,
+    }
+    if sr_id:
+        doc["shiprocket_pickup_id"] = sr_id
+
+    if existing:
+        db["warehouses"].update_one({"_id": existing["_id"]}, {"$set": doc})
+        wh_id = str(existing["_id"])
+    else:
+        doc["created_at"] = now_iso
+        res = db["warehouses"].insert_one(doc)
+        wh_id = str(res.inserted_id)
+
+    db["admin_settings"].update_one(
+        {"key": "removed_warehouses"},
+        {"$pull": {"locations": clean_code}},
+    )
+    return {
+        "success": True,
+        "id": wh_id,
+        "pickup_location": clean_code,
+        "shiprocket_synced": sr_synced,
+        "warning": sr_warning,
+    }
+
+
+@router.put("/pickup-locations/{location_id}")
+async def update_pickup_location(
+    location_id: str,
+    payload: PickupLocationUpdatePayload,
+    current_user: dict = Depends(require_admin),
+):
+    """Update pickup location details, active status, or default warehouse."""
+    db = get_database()
+    query = {"_id": ObjectId(location_id)} if ObjectId.is_valid(location_id) else {"pickup_location": location_id}
+    existing = db["warehouses"].find_one(query)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Pickup location not found in warehouse registry")
+
+    update_fields = {k: v for k, v in payload.model_dump(exclude_unset=True).items()}
+    if "pin_code" in update_fields:
+        pin = str(update_fields.pop("pin_code") or "").strip()
+        if not re.match(r"^\d{6}$", pin):
+            raise HTTPException(status_code=400, detail="Valid 6-digit pincode is required")
+        update_fields["pincode"] = pin
+    if "name" in update_fields and update_fields["name"]:
+        update_fields["contact_name"] = update_fields["name"]
+    if update_fields.get("is_default") is True:
+        db["warehouses"].update_many({}, {"$set": {"is_default": False}})
+    update_fields["updated_at"] = datetime.now(timezone.utc).isoformat()
+
+    db["warehouses"].update_one({"_id": existing["_id"]}, {"$set": update_fields})
+    return {"success": True, "id": str(existing["_id"]), "updated": update_fields}
+
+
+@router.delete("/pickup-locations/{location_name}")
+async def delete_pickup_location(
+    location_name: str,
+    current_user: dict = Depends(require_admin),
+    repo: ShippingRepository = Depends(get_shipping_repository),
+):
+    """Admin: Remove / deactivate a warehouse pickup location."""
+    db = get_database()
+    clean_name = location_name.strip()
+    db["admin_settings"].update_one(
+        {"key": "removed_warehouses"},
+        {"$addToSet": {"locations": clean_name}},
+        upsert=True
+    )
+    # Also clean any products pointing to this warehouse to fallback to Home
+    db["products"].update_many(
+        {"pickup_location": clean_name},
+        {"$set": {"pickup_location": "Home"}}
+    )
+    return {"success": True, "message": f"Warehouse '{clean_name}' removed successfully"}
 
 
 @router.post("/fulfill/{order_id}")
@@ -574,7 +885,7 @@ async def fulfill_order(
             if pid:
                 try:
                     from bson import ObjectId
-                    db = repo.db
+                    db = get_database()
                     prod = db["products"].find_one({"_id": ObjectId(str(pid))})
                     if prod:
                         # 1. Check if product belongs to a seller
@@ -633,12 +944,12 @@ async def fulfill_order(
         # Persist the exact warehouse assigned on the order record
         final_pickup = order_data.get("pickup_location") or "Home"
         from bson import ObjectId
-        repo.db["orders"].update_one(
+        get_database()["orders"].update_one(
             {"_id": ObjectId(order_id)},
             {"$set": {
                 "warehouse_assigned": final_pickup,
                 "pickup_location": final_pickup,
-                "updated_at": datetime.now()
+                "updated_at": now_utc()
             }}
         )
     except ShiprocketAPIError as exc:
@@ -738,7 +1049,7 @@ async def shiprocket_webhook(
         courier_name=payload.get("courier_name") or None,
     )
     if mapped_status == "delivered":
-        update.delivered_date = datetime.now().strftime("%Y-%m-%d")
+        update.delivered_date = now_utc().strftime("%Y-%m-%d")
 
     await repo.update_shipping_info(str(order["_id"]), update)
 
@@ -1047,7 +1358,7 @@ async def track_shipment_public(
                 except Exception:
                     delivery_time = None
             if delivery_time:
-                now = datetime.now(delivery_time.tzinfo) if delivery_time.tzinfo else datetime.now()
+                now = datetime.now(delivery_time.tzinfo) if delivery_time.tzinfo else now_utc()
                 if (now - delivery_time).total_seconds() > return_days * 86400:
                     is_return_window_open = False
 

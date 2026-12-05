@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import SmartImage from "./SmartImage";
 import {
   X,
   Plus,
@@ -6,8 +7,6 @@ import {
   ShoppingBag,
   Tag,
   Truck,
-  Shield,
-  RotateCcw,
   Heart,
   ArrowRight,
   ChevronRight,
@@ -17,9 +16,10 @@ import { useCart } from "../context/CartProvider";
 import { useAuth } from "../context/AuthProvider";
 import { useWishlist } from "../context/WishlistProvider";
 import CheckoutModal from "./CheckoutModal";
+import { trackViewCart, trackRemoveFromCart, trackBeginCheckout } from "../utils/ecommerceAnalytics";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
-const SHIPPING_THRESHOLD = 999;
+const SHIPPING_THRESHOLD = 799;
 const SHIPPING_FEE = 99;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -97,59 +97,128 @@ const Cart = () => {
   // ── Price calculations ───────────────────────────────────────────────
   const subtotal = cartTotal;
 
-  // Flash Sale Promotional Discount (BOGO, Buy 2 Get 1, Buy 3 Get 1, Buy 5 Get 1, Buy X Get Y, Percentage)
-  const promoDiscount = useMemo(() => {
-    if (!activeSale || !activeSale.is_currently_live) return 0;
-
-    const qualifyingPrices = [];
+  // ── Precise BOGO Units & Free Item Mapping ────────────────────────────
+  const bogoCalc = useMemo(() => {
+    const bogoUnits = [];
     cartItems.forEach((item) => {
-      let isQualifying = false;
-      if (activeSale.target_type === "all") {
-        isQualifying = true;
-      } else if (activeSale.target_type === "category") {
-        if (item.category && item.category.toLowerCase() === (activeSale.target_category || "").toLowerCase()) {
-          isQualifying = true;
-        }
-      } else if (activeSale.target_type === "custom_products") {
-        const pids = activeSale.target_product_ids || [];
-        if (pids.includes(item.product_id) || pids.includes(item.id)) {
-          isQualifying = true;
-        }
-      }
-      if (item.on_sale || item.deal_type) {
-        isQualifying = true;
-      }
-      if (isQualifying) {
-        for (let i = 0; i < (item.quantity || 1); i++) {
-          qualifyingPrices.push(Number(item.price || 0));
+      const isItemBogo =
+        item.deal_type === "bogo" ||
+        (item.deal_text && item.deal_text.toLowerCase().includes("bogo"));
+      const qty = Number(item.quantity || 1);
+      const price = Number(item.price || 0);
+
+      if (isItemBogo) {
+        for (let i = 0; i < qty; i++) {
+          bogoUnits.push({
+            key: `${item.product_id}-${item.size}`,
+            price,
+          });
         }
       }
     });
 
-    if (qualifyingPrices.length === 0) return 0;
-    qualifyingPrices.sort((a, b) => a - b); // Cheapest items first for BOGO free calculation
-
-    if (activeSale.deal_type === "percentage") {
-      const discPercent = Number(activeSale.discount_percentage) || 0;
-      return Math.round(qualifyingPrices.reduce((sum, p) => sum + p, 0) * (discPercent / 100));
+    if (bogoUnits.length === 0) {
+      return { discount: 0, freeCount: 0, freeCountsByKey: {}, totalBogoUnits: 0 };
     }
 
-    // Dynamic Buy X Get Y logic
-    const buyQty = Number(activeSale.buy_qty) || (
-      activeSale.deal_type === "buy5get1" || activeSale.deal_type === "buy5get2" ? 5 :
-      activeSale.deal_type === "buy2get1" ? 2 :
-      activeSale.deal_type === "buy3get1" ? 3 : 1
-    );
-    const getFreeQty = Number(activeSale.get_free_qty) || (
-      activeSale.deal_type === "buy5get2" ? 2 : 1
-    );
-    const bundleSize = buyQty + getFreeQty;
-    if (bundleSize <= 0) return 0;
+    // Sort ascending: lower or equal priced items are 100% free
+    bogoUnits.sort((a, b) => a.price - b.price);
+    const freeCount = Math.floor(bogoUnits.length / 2);
+    const freeUnits = bogoUnits.slice(0, freeCount);
+    const discount = freeUnits.reduce((sum, u) => sum + u.price, 0);
 
-    const bundles = Math.floor(qualifyingPrices.length / bundleSize);
-    const freeCount = bundles * getFreeQty;
-    return qualifyingPrices.slice(0, freeCount).reduce((sum, p) => sum + p, 0);
-  }, [activeSale, cartItems]);
+    const freeCountsByKey = {};
+    freeUnits.forEach((u) => {
+      freeCountsByKey[u.key] = (freeCountsByKey[u.key] || 0) + 1;
+    });
+
+    return {
+      discount,
+      freeCount,
+      freeCountsByKey,
+      totalBogoUnits: bogoUnits.length,
+    };
+  }, [cartItems]);
+
+  // ── Promotional & Sale Campaign Discount Calculations ─────────────────
+  const promoDiscount = useMemo(() => {
+    let totalDisc = bogoCalc.discount;
+    const campaignPrices = [];
+
+    cartItems.forEach((item) => {
+      const isItemBogo =
+        item.deal_type === "bogo" ||
+        (item.deal_text && item.deal_text.toLowerCase().includes("bogo"));
+      const qty = Number(item.quantity || 1);
+      const price = Number(item.price || 0);
+
+      if (!isItemBogo && activeSale && activeSale.is_currently_live) {
+        let isQualifying = false;
+        if (activeSale.target_type === "all") {
+          isQualifying = true;
+        } else if (activeSale.target_type === "category") {
+          if (
+            item.category &&
+            item.category.toLowerCase() ===
+              (activeSale.target_category || "").toLowerCase()
+          ) {
+            isQualifying = true;
+          }
+        } else if (activeSale.target_type === "custom_products") {
+          const pids = activeSale.target_product_ids || [];
+          if (pids.includes(item.product_id) || pids.includes(item.id)) {
+            isQualifying = true;
+          }
+        }
+        if (isQualifying) {
+          for (let i = 0; i < qty; i++) {
+            campaignPrices.push(price);
+          }
+        }
+      }
+    });
+
+    // Calculate active sale campaign discount (if live)
+    if (activeSale && activeSale.is_currently_live && campaignPrices.length > 0) {
+      campaignPrices.sort((a, b) => a - b);
+      if (activeSale.deal_type === "percentage") {
+        const discPercent = Number(activeSale.discount_percentage) || 0;
+        totalDisc += Math.round(
+          campaignPrices.reduce((sum, p) => sum + p, 0) * (discPercent / 100),
+        );
+      } else {
+        const buyQty =
+          Number(activeSale.buy_qty) ||
+          (activeSale.deal_type === "buy5get1" ||
+          activeSale.deal_type === "buy5get2"
+            ? 5
+            : activeSale.deal_type === "buy2get1"
+            ? 2
+            : activeSale.deal_type === "buy3get1"
+            ? 3
+            : 1);
+        const getFreeQty =
+          Number(activeSale.get_free_qty) ||
+          (activeSale.deal_type === "buy5get2" ? 2 : 1);
+        const bundleSize = buyQty + getFreeQty;
+        if (bundleSize > 0) {
+          const bundles = Math.floor(campaignPrices.length / bundleSize);
+          const freeCount = bundles * getFreeQty;
+          totalDisc += campaignPrices.slice(0, freeCount).reduce((sum, p) => sum + p, 0);
+        }
+      }
+    }
+
+    return totalDisc;
+  }, [bogoCalc, activeSale, cartItems]);
+
+  const hasKurtiItem = useMemo(() => {
+    return cartItems.some((item) => {
+      const name = (item.name || "").toLowerCase();
+      const cat = (item.category || "").toLowerCase();
+      return name.includes("kurti") || cat.includes("kurti");
+    });
+  }, [cartItems]);
 
   const couponDiscount = appliedCoupon
     ? appliedCoupon.discount_amount !== undefined
@@ -165,9 +234,9 @@ const Cart = () => {
   const afterDiscount = Math.max(0, subtotal - totalDiscount);
 
   const calculateDeliveryFee = () => {
-    const userOrderCount = user?.orders_count || 0;
-    if (userOrderCount < deliveryRules.free_delivery_order_count) {
-      return 0; // Free delivery for initial order(s)
+    // Loyalty benefit: Free delivery on first few orders for logged-in registered members
+    if (user && (user.orders_count || 0) < deliveryRules.free_delivery_order_count) {
+      return 0;
     }
     let totalCustomCharge = 0;
     let hasCustom = false;
@@ -241,6 +310,18 @@ const Cart = () => {
     setCouponSuccess("");
   };
 
+  // Track view_cart on load / cart items ready
+  useEffect(() => {
+    if (cartItems.length > 0) {
+      trackViewCart(cartItems, totalAmount);
+    }
+  }, [cartItems.length]);
+
+  const handleRemoveItem = (item) => {
+    trackRemoveFromCart(item);
+    removeItem(item.product_id, item.size);
+  };
+
   const handleMoveToWishlist = (item) => {
     toggleWishlist({
       id: item.product_id,
@@ -248,19 +329,14 @@ const Cart = () => {
       price: item.price,
       image: item.image,
     });
-    removeItem(item.product_id, item.size);
+    handleRemoveItem(item);
   };
 
   // ── Open checkout (address/payment/Shiprocket handled by CheckoutModal) ──
   const handleCheckout = () => {
     if (cartItems.length === 0) return;
-    if (!user) {
-      openLoginModal(
-        "🔐 Please sign in or create an account to proceed to checkout",
-        { type: "cart" }
-      );
-      return;
-    }
+    trackBeginCheckout(cartItems, totalAmount, appliedCoupon?.code);
+    // Frictionless Checkout: guest users can proceed directly without mandatory login
     setShowCheckout(true);
   };
 
@@ -321,129 +397,192 @@ const Cart = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* LEFT: Cart Items */}
           <div className="lg:col-span-2 space-y-4">
-            {/* Free shipping progress */}
-            {shipping > 0 && (
-              <div className="bg-white rounded-xl p-4 border border-gray-100 shadow-sm">
-                <div className="flex items-center gap-2 mb-2">
-                  <Truck className="w-4 h-4 text-[#8B0000]" />
-                  <p className="text-sm text-gray-700">
-                    Add{" "}
-                    <span className="font-bold text-[#8B0000]">
-                      ₹
-                      {(SHIPPING_THRESHOLD - afterDiscount).toLocaleString(
-                        "en-IN",
-                      )}
-                    </span>{" "}
-                    more for <span className="font-bold">FREE Delivery</span>
+            {/* Complimentary Gift Notification (Grand Launch Kurti Offer) */}
+            {hasKurtiItem && (
+              <div className="bg-amber-50/80 border border-amber-200/90 rounded-xl p-3.5 flex items-center gap-3 text-amber-900 shadow-sm">
+                <span className="text-2xl flex-shrink-0">🎁</span>
+                <div className="flex-1">
+                  <p className="font-bold text-xs sm:text-sm text-amber-950 flex items-center gap-2">
+                    Grand Launch Special: Free Matching Jhumka Set Included!
+                    <span className="bg-amber-200 text-amber-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase">Free Gift</span>
+                  </p>
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Your order qualifies for a complimentary matching handcrafted Jhumka set packed securely with your Kurti.
                   </p>
                 </div>
-                <div className="w-full bg-gray-100 rounded-full h-2">
-                  <div
-                    className="bg-[#8B0000] h-2 rounded-full transition-all duration-500"
-                    style={{
-                      width: `${Math.min(100, (afterDiscount / SHIPPING_THRESHOLD) * 100)}%`,
-                    }}
-                  />
+              </div>
+            )}
+
+            {/* BOGO Missing 1 Item Notification */}
+            {bogoCalc.totalBogoUnits % 2 === 1 && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-amber-950 shadow-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-2xl shrink-0">🎁</span>
+                  <div>
+                    <p className="font-bold text-xs sm:text-sm text-amber-950 flex items-center gap-1.5">
+                      BOGO Deal Active: Add 1 More Style To Get It 100% FREE!
+                      <span className="bg-amber-200 text-amber-900 text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase">1 Needed</span>
+                    </p>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      You have {bogoCalc.totalBogoUnits} BOGO eligible item in your cart. Add any other BOGO style to get it completely free!
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/bogo"
+                  className="shrink-0 px-3.5 py-1.5 bg-[#8B0000] hover:bg-[#6B0000] text-white text-xs font-bold rounded-xl transition flex items-center gap-1 shadow-xs"
+                >
+                  Choose Free BOGO Item <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {/* BOGO Applied Notification */}
+            {bogoCalc.freeCount > 0 && (
+              <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3.5 flex items-center gap-3 text-emerald-950 shadow-xs">
+                <span className="text-2xl shrink-0">🎉</span>
+                <div>
+                  <p className="font-bold text-xs sm:text-sm text-emerald-950 flex items-center gap-1.5">
+                    BOGO Discount Applied: {bogoCalc.freeCount} Item{bogoCalc.freeCount > 1 ? "s" : ""} FREE!
+                    <span className="bg-emerald-200 text-emerald-900 text-[10px] font-black px-1.5 py-0.5 rounded-full uppercase">Saved ₹{bogoCalc.discount.toLocaleString("en-IN")}</span>
+                  </p>
+                  <p className="text-[11px] text-emerald-800 mt-0.5">
+                    Buy 1 Get 1 Free discount of ₹{bogoCalc.discount.toLocaleString("en-IN")} has been deducted from your total. Qualifying free item is highlighted below!
+                  </p>
                 </div>
               </div>
             )}
 
             {/* Cart Items */}
-            {cartItems.map((item) => (
-              <div
-                key={`${item.product_id}-${item.size}`}
-                className="bg-white rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow duration-200"
-              >
-                <div className="flex gap-4 p-4">
-                  <div className="flex-shrink-0 w-24 h-32 md:w-28 md:h-36 rounded-xl overflow-hidden bg-gray-100">
-                    <img
-                      src={item.image || "/logo.png"}
-                      alt={item.name}
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        e.target.src = "/logo.png";
-                      }}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-gray-800 text-sm md:text-base leading-snug line-clamp-2">
-                          {item.name}
-                        </h3>
-                        <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                          {item.size && (
-                            <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                              Size: <strong>{item.size}</strong>
-                            </span>
-                          )}
-                          {item.color && (
-                            <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                              {item.color}
-                            </span>
+            {cartItems.map((item) => {
+              const itemKey = `${item.product_id}-${item.size}`;
+              const freeQty = bogoCalc.freeCountsByKey[itemKey] || 0;
+              const isBogoItem = item.deal_type === "bogo" || (item.deal_text && item.deal_text.toLowerCase().includes("bogo"));
+              const paidQty = item.quantity - freeQty;
+
+              return (
+                <div
+                  key={itemKey}
+                  className={`bg-white rounded-xl border ${freeQty > 0 ? "border-emerald-300 ring-2 ring-emerald-200/50 shadow-sm" : "border-gray-100 shadow-sm"} hover:shadow-md transition-shadow duration-200`}
+                >
+                  <div className="flex gap-4 p-4">
+                    <div className="flex-shrink-0 w-24 h-32 md:w-28 md:h-36 rounded-xl overflow-hidden bg-gray-100 relative">
+                      <SmartImage
+                        src={item.image}
+                        alt={item.name}
+                        wrapperClassName="w-full h-full"
+                        className="w-full h-full object-cover"
+                      />
+                      {freeQty > 0 && (
+                        <span className="absolute top-1.5 left-1.5 bg-emerald-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">
+                          FREE
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-semibold text-gray-800 text-sm md:text-base leading-snug line-clamp-2">
+                            {item.name}
+                          </h3>
+                          <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                            {item.size && (
+                              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                                Size: <strong>{item.size}</strong>
+                              </span>
+                            )}
+                            {item.color && (
+                              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                                {item.color}
+                              </span>
+                            )}
+                            {isBogoItem && (
+                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 ${
+                                freeQty > 0
+                                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                                  : "bg-rose-50 text-rose-800 border border-rose-200"
+                              }`}>
+                                🎁 {freeQty > 0 ? `BOGO FREE ITEM (${freeQty} Free)` : "BOGO ELIGIBLE"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleRemoveItem(item)}
+                          className="p-1.5 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
+                        >
+                          <X className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                        </button>
+                      </div>
+                      <div className="flex items-end justify-between mt-4">
+                        <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden">
+                          <button
+                            onClick={() =>
+                              updateQuantity(
+                                item.product_id,
+                                item.size,
+                                item.quantity - 1,
+                              )
+                            }
+                            className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
+                            disabled={item.quantity <= 1}
+                          >
+                            <Minus className="w-3.5 h-3.5 text-gray-600" />
+                          </button>
+                          <span className="w-10 text-center text-sm font-semibold text-gray-800 border-x border-gray-200">
+                            {item.quantity}
+                          </span>
+                          <button
+                            onClick={() =>
+                              updateQuantity(
+                                item.product_id,
+                                item.size,
+                                item.quantity + 1,
+                              )
+                            }
+                            className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5 text-gray-600" />
+                          </button>
+                        </div>
+                        <div className="text-right">
+                          {freeQty > 0 ? (
+                            <div>
+                              <span className="line-through text-gray-400 text-xs block font-mono">
+                                ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                              </span>
+                              <p className="text-lg font-black text-emerald-600 font-mono">
+                                {paidQty === 0 ? "₹0 (FREE)" : `₹${(item.price * paidQty).toLocaleString("en-IN")}`}
+                              </p>
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                {freeQty} Item{freeQty > 1 ? "s" : ""} 100% FREE
+                              </span>
+                            </div>
+                          ) : (
+                            <div>
+                              <p className="text-lg font-bold text-gray-900 font-mono">
+                                ₹{(item.price * item.quantity).toLocaleString("en-IN")}
+                              </p>
+                              {item.quantity > 1 && (
+                                <p className="text-xs text-gray-400 font-mono">
+                                  ₹{item.price.toLocaleString("en-IN")} each
+                                </p>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
                       <button
-                        onClick={() => removeItem(item.product_id, item.size)}
-                        className="p-1.5 hover:bg-red-50 rounded-lg transition-colors flex-shrink-0"
+                        onClick={() => handleMoveToWishlist(item)}
+                        className="mt-3 flex items-center gap-1.5 text-xs text-gray-500 hover:text-[#8B0000] transition-colors"
                       >
-                        <X className="w-4 h-4 text-gray-400 hover:text-red-500" />
+                        <Heart className="w-3.5 h-3.5" /> Move to Wishlist
                       </button>
                     </div>
-                    <div className="flex items-end justify-between mt-4">
-                      <div className="flex items-center border border-gray-200 rounded-lg overflow-hidden">
-                        <button
-                          onClick={() =>
-                            updateQuantity(
-                              item.product_id,
-                              item.size,
-                              item.quantity - 1,
-                            )
-                          }
-                          className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
-                          disabled={item.quantity <= 1}
-                        >
-                          <Minus className="w-3.5 h-3.5 text-gray-600" />
-                        </button>
-                        <span className="w-10 text-center text-sm font-semibold text-gray-800 border-x border-gray-200">
-                          {item.quantity}
-                        </span>
-                        <button
-                          onClick={() =>
-                            updateQuantity(
-                              item.product_id,
-                              item.size,
-                              item.quantity + 1,
-                            )
-                          }
-                          className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-gray-600" />
-                        </button>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-lg font-bold text-gray-900">
-                          ₹
-                          {(item.price * item.quantity).toLocaleString("en-IN")}
-                        </p>
-                        {item.quantity > 1 && (
-                          <p className="text-xs text-gray-400">
-                            ₹{item.price.toLocaleString("en-IN")} each
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => handleMoveToWishlist(item)}
-                      className="mt-3 flex items-center gap-1.5 text-xs text-gray-500 hover:text-[#8B0000] transition-colors"
-                    >
-                      <Heart className="w-3.5 h-3.5" /> Move to Wishlist
-                    </button>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             <Link
               to="/"
@@ -465,14 +604,20 @@ const Cart = () => {
                   <span>Subtotal ({cartCount} items)</span>
                   <span>₹{subtotal.toLocaleString("en-IN")}</span>
                 </div>
-                {promoDiscount > 0 && (
+                {bogoCalc.discount > 0 && (
+                  <div className="flex justify-between text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200 font-bold text-xs">
+                    <span className="flex items-center gap-1">
+                      <span>🎁</span> BOGO Free Item Savings
+                    </span>
+                    <span>− ₹{bogoCalc.discount.toLocaleString("en-IN")}</span>
+                  </div>
+                )}
+                {promoDiscount - bogoCalc.discount > 0 && (
                   <div className="flex justify-between text-amber-700 bg-amber-50 px-2.5 py-1.5 rounded-lg border border-amber-200 font-semibold text-xs">
                     <span>
-                      {activeSale?.deal_text ||
-                       (activeSale?.deal_type === 'percentage' ? `⚡ ${activeSale.discount_percentage}% OFF Mega Sale` :
-                        `🎁 Buy ${activeSale?.buy_qty || 1} Get ${activeSale?.get_free_qty || 1} Free Offer`)}
+                      {activeSale?.deal_text || "Promotional Campaign Discount"}
                     </span>
-                    <span>− ₹{promoDiscount.toLocaleString("en-IN")}</span>
+                    <span>− ₹{(promoDiscount - bogoCalc.discount).toLocaleString("en-IN")}</span>
                   </div>
                 )}
                 {couponDiscount > 0 && (
@@ -595,46 +740,6 @@ const Cart = () => {
               >
                 PROCEED TO CHECKOUT
               </button>
-
-              {!user && (
-                <p className="text-xs text-center text-gray-400 mt-2">
-                  Please{" "}
-                  <button className="text-[#8B0000] font-medium underline">
-                    login
-                  </button>{" "}
-                  to checkout
-                </p>
-              )}
-
-              {/* Trust Badges */}
-              <div className="mt-6 pt-5 border-t border-gray-100 grid grid-cols-3 gap-3 text-center">
-                {[
-                  { Icon: Shield, label: "Secure\nPayment" },
-                  { Icon: RotateCcw, label: "15-Day\nReturn" },
-                  { Icon: Truck, label: "Fast\nDelivery" },
-                ].map(({ Icon, label }) => (
-                  <div key={label} className="flex flex-col items-center gap-1">
-                    <div className="w-8 h-8 bg-[#fff5f5] rounded-full flex items-center justify-center">
-                      <Icon className="w-4 h-4 text-[#8B0000]" />
-                    </div>
-                    <span className="text-[10px] text-gray-500 leading-tight whitespace-pre-line">
-                      {label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Payment icons */}
-              <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
-                {["UPI", "Cards", "NetBanking", "COD"].map((m) => (
-                  <span
-                    key={m}
-                    className="text-[10px] text-gray-400 bg-gray-50 border border-gray-100 rounded px-2 py-1"
-                  >
-                    {m}
-                  </span>
-                ))}
-              </div>
             </div>
           </div>
         </div>

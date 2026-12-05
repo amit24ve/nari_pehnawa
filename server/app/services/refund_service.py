@@ -18,6 +18,7 @@ from bson import ObjectId
 from pymongo.database import Database
 
 from app.config import razorpay_key_id, razorpay_key_secret
+from app.utils.timezone import now_utc
 
 try:
     import razorpay as _razorpay_lib
@@ -69,8 +70,8 @@ class RefundService:
             "reason": reason,
             "status": "initiated",
             "attempts": 0,
-            "created_at": datetime.now(),
-            "updated_at": datetime.now(),
+            "created_at": now_utc(),
+            "updated_at": now_utc(),
         }
         result = self.refunds.insert_one(refund_doc)
         refund_id = str(result.inserted_id)
@@ -109,7 +110,7 @@ class RefundService:
 
         self.refunds.update_one(
             {"_id": ObjectId(refund_id)},
-            {"$inc": {"attempts": 1}, "$set": {"updated_at": datetime.now(), "status": "processing"}},
+            {"$inc": {"attempts": 1}, "$set": {"updated_at": now_utc(), "status": "processing"}},
         )
 
         if payment and payment.get("razorpay_payment_id") and (order.get("payment_method") == "Razorpay"):
@@ -125,13 +126,13 @@ class RefundService:
                         "$set": {
                             "status": "success",
                             "razorpay_refund_id": rz_refund.get("id"),
-                            "updated_at": datetime.now(),
+                            "updated_at": now_utc(),
                         }
                     },
                 )
                 self.payments.update_one(
                     {"_id": payment["_id"]},
-                    {"$set": {"status": "refunded", "updated_at": datetime.now()}},
+                    {"$set": {"status": "refunded", "updated_at": now_utc()}},
                 )
 
                 # Influencer collaboration commission adjustment
@@ -151,7 +152,7 @@ class RefundService:
                         "$set": {
                             "status": "failed",
                             "error": str(exc),
-                            "updated_at": datetime.now(),
+                            "updated_at": now_utc(),
                         }
                     },
                 )
@@ -163,7 +164,7 @@ class RefundService:
                     "$set": {
                         "status": "processing",
                         "error": None,
-                        "updated_at": datetime.now(),
+                        "updated_at": now_utc(),
                     }
                 },
             )
@@ -195,7 +196,7 @@ class RefundService:
                 "$set": {
                     "status": "success",
                     "error": admin_note,
-                    "updated_at": datetime.now(),
+                    "updated_at": now_utc(),
                 }
             },
         )

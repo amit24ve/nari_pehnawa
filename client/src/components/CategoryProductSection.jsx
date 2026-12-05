@@ -18,41 +18,64 @@ const CategoryProductSection = ({ category, alternate = false }) => {
     const { toggleWishlist, isInWishlist } = useWishlist();
 
     useEffect(() => {
-        setLoading(true);
-        fetch(
-            `${API_BASE_URL}/products/?category=${encodeURIComponent(category.name)}&limit=8`,
-        )
-            .then((r) => r.json())
-            .then((data) => {
-                const normalized = (Array.isArray(data) ? data : []).map(
-                    (p) => ({
-                        id: p._id || p.id,
-                        name: p.name,
-                        brand: p.brand || "Nari Pehnawa",
-                        price: p.price,
-                        originalPrice: p.original_price,
-                        discount: p.discount,
-                        image: p.image,
-                        images: p.images || [],
-                        onSale: p.on_sale,
-                        isNew: p.is_new,
-                        category: p.category,
-                        sizes: p.sizes || [],
-                        colors: p.colors || [],
-                        rating: p.rating || 0,
-                        review_count: p.review_count || 0,
-                        description: p.description || "",
-                    }),
-                );
-                setProducts(normalized);
-            })
-            .catch((e) =>
-                console.error(
-                    `CategoryProductSection (${category.name}) fetch error:`,
-                    e,
-                ),
+        let activeController = null;
+        const loadCategoryProducts = () => {
+            if (activeController) activeController.abort();
+            activeController = new AbortController();
+            const controller = activeController;
+            fetch(
+                `${API_BASE_URL}/products/?category=${encodeURIComponent(category.name)}&limit=8`,
+                { signal: controller.signal }
             )
-            .finally(() => setLoading(false));
+                .then((r) => r.json())
+                .then((data) => {
+                    const normalized = (Array.isArray(data) ? data : []).map(
+                        (p) => ({
+                            id: p._id || p.id,
+                            name: p.name,
+                            brand: p.brand || "Nari Pehnawa",
+                            price: p.price,
+                            originalPrice: p.original_price,
+                            discount: p.discount,
+                            image: p.image,
+                            images: p.images || [],
+                            onSale: p.on_sale,
+                            isNew: p.is_new,
+                            category: p.category,
+                            sizes: p.sizes || [],
+                            colors: p.colors || [],
+                            rating: p.rating || 0,
+                            review_count: p.review_count || 0,
+                            description: p.description || "",
+                            deal_type: p.deal_type || null,
+                            deal_text: p.deal_text || null,
+                            updated_at: p.updated_at || p.created_at || null,
+                        }),
+                    );
+                    setProducts(normalized);
+                })
+                .catch((e) => {
+                    if (e.name !== "AbortError") {
+                        console.error(
+                            `CategoryProductSection (${category.name}) fetch error:`,
+                            e,
+                        );
+                    }
+                })
+                .finally(() => {
+                    if (!controller.signal.aborted) setLoading(false);
+                });
+        };
+
+        setLoading(true);
+        loadCategoryProducts();
+        window.addEventListener("np_cache_invalidated", loadCategoryProducts);
+        window.addEventListener("np_deals_updated", loadCategoryProducts);
+        return () => {
+            window.removeEventListener("np_cache_invalidated", loadCategoryProducts);
+            window.removeEventListener("np_deals_updated", loadCategoryProducts);
+            if (activeController) activeController.abort();
+        };
     }, [category.name]);
 
     const accent = category.border_color || "#8B0000";

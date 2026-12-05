@@ -11,6 +11,7 @@ app/schemas/shipping.py handle validation at the API boundary.
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Optional
+from app.utils.timezone import now_utc
 
 
 @dataclass
@@ -56,7 +57,7 @@ class ShippingEvent:
     order_id: Optional[str]
     event_type: Optional[str]
     raw_payload: dict
-    received_at: datetime = field(default_factory=datetime.utcnow)
+    received_at: datetime = field(default_factory=now_utc)
 
     def to_dict(self) -> dict:
         return asdict(self)

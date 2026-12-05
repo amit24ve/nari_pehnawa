@@ -22,6 +22,7 @@ import {
 import shippingApi from "../services/shippingApi";
 import ShipmentTimeline from "./ShipmentTimeline";
 import useSEO from "../hooks/useSEO";
+import { formatIndianDate } from "../utils/dateTime";
 
 const PublicOrderTracking = () => {
   const { orderId } = useParams();
@@ -409,9 +410,7 @@ const PublicOrderTracking = () => {
                 </h4>
                 <div className="relative border-l-2 border-stone-200 ml-3 pl-5 space-y-5 pt-1">
                   {data.tracking_history.map((event, idx) => {
-                    const dateStr = event.date ? new Date(event.date).toLocaleDateString("en-IN", {
-                      day: "numeric", month: "short", year: "numeric"
-                    }) : "";
+                    const dateStr = event.date ? formatIndianDate(event.date, "") : "";
                     return (
                       <div key={idx} className="relative text-xs">
                         <span className={`absolute -left-[27px] top-1 w-3 h-3 rounded-full border-2 border-white ring-4 ${

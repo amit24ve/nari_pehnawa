@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Package, Search, Filter, Eye, Truck, CheckCircle, XCircle, Clock, ChevronUp, ChevronDown as ChevronDownIcon, Star, MessageSquare, X, Camera, Upload, Trash2, Loader2 } from 'lucide-react';
 import OrderTracking from '../components/OrderTracking';
+import { formatIndianDate } from '../utils/dateTime';
 
 const Orders = () => {
     const [orders, setOrders] = useState([]);
@@ -352,12 +353,7 @@ const Orders = () => {
                                             <div className="min-w-0">
                                                 <h3 className="font-bold text-gray-800 text-sm sm:text-base">Order #{displayOrderNum}</h3>
                                                 <p className="text-xs sm:text-sm text-gray-600 break-words">
-                                                    Placed on {order.created_at ? new Date(order.created_at).toLocaleDateString('en-IN', {
-                                                        timeZone: 'Asia/Kolkata',
-                                                        day: 'numeric',
-                                                        month: 'long',
-                                                        year: 'numeric'
-                                                    }) : 'N/A'}
+                                                    Placed on {order.created_at ? formatIndianDate(order.created_at, 'N/A') : 'N/A'}
                                                 </p>
                                             </div>
                                         </div>

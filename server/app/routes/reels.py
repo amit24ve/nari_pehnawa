@@ -7,6 +7,7 @@ from app.database import get_database
 from jose import jwt
 from app.security import SECRET_KEY, ALGORITHM, get_current_user, require_admin
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/reels", tags=["WatchAndBuyReels"])
 
@@ -405,7 +406,7 @@ async def toggle_reel_like(
         if not existing:
             doc = {
                 "reel_id": reel_id,
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
                 "is_registered": bool(user_id),
             }
             if user_id:
@@ -430,7 +431,7 @@ async def toggle_reel_like(
         else:
             doc = {
                 "reel_id": reel_id,
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
                 "is_registered": bool(user_id),
             }
             if user_id:
@@ -507,7 +508,7 @@ def create_reel_comment(reel_id: str, data: ReelCommentCreate, current_user=Depe
         "user_id": str(current_user.get("id")),
         "user_name": current_user.get("name") or "Nari shopper",
         "comment": comment,
-        "created_at": datetime.now(),
+        "created_at": now_utc(),
     }
     result = db["reel_comments"].insert_one(doc)
     return {"id": str(result.inserted_id), **{k: doc[k] for k in ("user_name", "comment", "created_at")}}
@@ -524,7 +525,7 @@ def create_reel(data: ReelCreate, _admin=Depends(require_admin)):
     doc["base_like_count"] = admin_likes
     doc["base_likes"] = admin_likes
     doc["likes"] = admin_likes
-    doc["created_at"] = datetime.now()
+    doc["created_at"] = now_utc()
     
     result = db["watch_buy_reels"].insert_one(doc)
     doc["_id"] = result.inserted_id
@@ -542,7 +543,7 @@ def update_reel(reel_id: str, data: ReelUpdate, _admin=Depends(require_admin)):
         filter_q = {"id": reel_id}
 
     update = {k: v for k, v in data.model_dump().items() if v is not None}
-    update["updated_at"] = datetime.now()
+    update["updated_at"] = now_utc()
 
     # If admin specified likes, update base_like_count and recalculate total
     if "likes" in update:

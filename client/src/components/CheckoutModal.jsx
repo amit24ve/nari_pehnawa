@@ -17,7 +17,8 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthProvider";
 import { trackCustomEvent } from "./VisitorTracker";
-import { trackInitiateCheckout, trackPurchase } from "../utils/metaPixel";
+import { trackPurchase, trackAddShippingInfo, trackAddPaymentInfo } from "../utils/ecommerceAnalytics";
+import { trackInitiateCheckout } from "../utils/metaPixel";
 import { resolveImageUrl, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
 import { getActiveCollabRef } from "../utils/collabAttribution";
 
@@ -45,11 +46,12 @@ const CheckoutModal = ({
   couponCode = null,
   onOrderPlaced,
 }) => {
-  const { user, updateUserProfile } = useAuth();
+  const { user, updateUserProfile, openLoginModal } = useAuth();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1); // 1=address, 2=payment, 3=success
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [orderResult, setOrderResult] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("razorpay");
   const [userCoins, setUserCoins] = useState(0);
@@ -74,8 +76,10 @@ const CheckoutModal = ({
   });
   const [addressErrors, setAddressErrors] = useState({});
 
-  const getToken = () =>
-    localStorage.getItem("neel_token") || localStorage.getItem("token");
+  const getToken = () => {
+    const t = localStorage.getItem("neel_token") || localStorage.getItem("token");
+    return t && t !== "null" && t !== "undefined" ? t : null;
+  };
 
   // Fetch Saved Addresses & Coins on Modal Open
   React.useEffect(() => {
@@ -221,6 +225,36 @@ const CheckoutModal = ({
     return Object.keys(errs).length === 0;
   };
 
+  const handlePincodeChange = async (val) => {
+    const cleanPin = val.replace(/\D/g, "").slice(0, 6);
+    setAddress(prev => ({ ...prev, postal_code: cleanPin }));
+    if (cleanPin.length === 6) {
+      try {
+        const r = await fetch(`https://api.postalpincode.in/pincode/${cleanPin}`);
+        if (r.ok) {
+          const res = await r.json();
+          if (Array.isArray(res) && res[0]?.Status === "Success" && res[0]?.PostOffice?.length > 0) {
+            const po = res[0].PostOffice[0];
+            const foundCity = po.District || po.Block || "";
+            const foundState = po.State || po.Circle || "";
+            setAddress(prev => ({
+              ...prev,
+              city: prev.city || foundCity,
+              state: prev.state || foundState,
+            }));
+            setAddressErrors(prev => {
+              const errs = { ...prev };
+              delete errs.postal_code;
+              if (foundCity) delete errs.city;
+              if (foundState) delete errs.state;
+              return errs;
+            });
+          }
+        }
+      } catch {}
+    }
+  };
+
   // Auto-sync email & save address to profile
   const syncUserDataAndAddress = async () => {
     const token = getToken();
@@ -276,6 +310,7 @@ const CheckoutModal = ({
   const handleProceedToPayment = () => {
     if (validateAddress()) {
       syncUserDataAndAddress();
+      trackAddShippingInfo(items, finalPayable, "Complimentary Express");
       setStep(2);
     }
   };
@@ -312,21 +347,33 @@ const CheckoutModal = ({
   });
 
   const handleRazorpayPayment = async () => {
+    trackAddPaymentInfo(items, finalPayable, "Razorpay");
     setLoading(true);
     const token = getToken();
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     try {
+      const idempotencyKey = `np_rzp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const createRes = await fetch(
         `${API_URL}/payments/razorpay/create-order`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
+            ...authHeaders,
           },
-          body: JSON.stringify({ amount: finalPayable, currency: "INR" }),
+          body: JSON.stringify({
+            amount: finalPayable,
+            currency: "INR",
+            customer_email: address.email || user?.email || "",
+            shipping_address: address,
+            idempotency_key: idempotencyKey,
+          }),
         },
       );
-      if (!createRes.ok) throw new Error("Could not create payment order");
+      if (!createRes.ok) {
+        const errData = await createRes.json().catch(() => ({}));
+        throw new Error(errData?.detail || "Could not create payment order");
+      }
       const { razorpay_order_id, key_id } = await createRes.json();
 
       const options = {
@@ -343,36 +390,51 @@ const CheckoutModal = ({
         },
         theme: { color: "#8B0000" },
         handler: async (response) => {
-          const verifyRes = await fetch(`${API_URL}/payments/razorpay/verify`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              order_data: buildOrderPayload(),
-            }),
-          });
-          if (!verifyRes.ok) throw new Error("Payment verification failed");
-          const result = await verifyRes.json();
-          trackCustomEvent("conversion", {
-            method: "razorpay",
-            revenue: result.order?.total_amount || result.total_amount || 0.0,
-            order_number: result.order?.order_number || result.order_number || "unknown"
-          });
-          trackPurchase({
-            items,
-            total: result.order?.total_amount || result.total_amount || finalPayable || total,
-            order_number: result.order?.order_number || result.order_number,
-            id: result.order_id || result.id
-          });
-          setOrderResult(result);
-          setStep(3);
-          setLoading(false);
-          onOrderPlaced?.(result, "razorpay");
+          try {
+            const verifyRes = await fetch(`${API_URL}/payments/razorpay/verify`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...authHeaders,
+              },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                order_data: buildOrderPayload(),
+              }),
+            });
+            if (!verifyRes.ok) {
+              const vErr = await verifyRes.json().catch(() => ({}));
+              throw new Error(vErr?.detail || "Payment verification failed");
+            }
+            const result = await verifyRes.json();
+            if (result.access_token) {
+              localStorage.setItem("neel_token", result.access_token);
+              localStorage.setItem("token", result.access_token);
+              if (result.user && updateUserProfile) {
+                updateUserProfile(result.user);
+              }
+            }
+            trackCustomEvent("conversion", {
+              method: "razorpay",
+              revenue: result.order?.total_amount || result.total_amount || 0.0,
+              order_number: result.order?.order_number || result.order_number || "unknown"
+            });
+            trackPurchase({
+              items,
+              total: result.order?.total_amount || result.total_amount || finalPayable || total,
+              order_number: result.order?.order_number || result.order_number,
+              id: result.order_id || result.id
+            });
+            setOrderResult(result);
+            setStep(3);
+            onOrderPlaced?.(result, "razorpay");
+          } catch (handlerErr) {
+            setError(handlerErr.message || "Payment verification failed. Please contact support if amount was deducted.");
+          } finally {
+            setLoading(false);
+          }
         },
         modal: {
           ondismiss: () => {
@@ -394,19 +456,28 @@ const CheckoutModal = ({
   };
 
   const handleCODOrder = async () => {
+    trackAddPaymentInfo(items, finalPayable, "COD");
     setLoading(true);
     const token = getToken();
+    const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
     try {
       const res = await fetch(`${API_URL}/payments/cod/create-order`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...authHeaders,
         },
         body: JSON.stringify(buildOrderPayload()),
       });
       if (!res.ok) throw new Error("Could not place COD order");
       const result = await res.json();
+      if (result.access_token) {
+        localStorage.setItem("neel_token", result.access_token);
+        localStorage.setItem("token", result.access_token);
+        if (result.user && updateUserProfile) {
+          updateUserProfile(result.user);
+        }
+      }
       trackCustomEvent("conversion", {
         method: "cod",
         revenue: result.order?.total_amount || result.total_amount || 0.0,
@@ -719,9 +790,7 @@ const CheckoutModal = ({
                     type="text"
                     maxLength={6}
                     value={address.postal_code}
-                    onChange={(e) =>
-                      setAddress({ ...address, postal_code: e.target.value.replace(/\D/g, "") })
-                    }
+                    onChange={(e) => handlePincodeChange(e.target.value)}
                     placeholder="6-digit pincode"
                     className={`w-full border rounded-xl px-3 py-2 text-xs sm:text-sm focus:outline-none focus:border-[#8B0000] ${
                       addressErrors.postal_code ? "border-red-400 bg-red-50/30" : "border-gray-200"
@@ -779,7 +848,7 @@ const CheckoutModal = ({
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-green-600 font-medium">
-                  <span>Coupon Discount</span>
+                  <span>Offer / Coupon Discount</span>
                   <span>- ₹{discount.toLocaleString("en-IN")}</span>
                 </div>
               )}
@@ -830,6 +899,13 @@ const CheckoutModal = ({
                 </button>
               </div>
             </div>
+
+            {error && (
+              <div className="bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm rounded-xl p-3 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
             {/* 🪙 REWARD COINS BOX */}
             <div className="bg-amber-50/80 border border-amber-200/90 rounded-2xl p-4 space-y-2">
@@ -1005,7 +1081,7 @@ const CheckoutModal = ({
               </span>
             </div>
 
-            <div className="bg-gray-50 rounded-xl p-4 mb-6 text-left space-y-2">
+            <div className="bg-gray-50 rounded-xl p-4 mb-6 text-left space-y-2.5">
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Order Number</span>
                 <span className="font-semibold text-gray-900 font-mono">
@@ -1015,9 +1091,23 @@ const CheckoutModal = ({
               <div className="flex justify-between text-sm">
                 <span className="text-gray-500">Payment</span>
                 <span className="font-semibold text-green-600">
-                  {paymentMethod === "razorpay" ? "Paid Online" : "COD – Pay on Delivery"}
+                  {paymentMethod === "razorpay" ? "Paid Online (Razorpay)" : "Cash on Delivery (COD)"}
                 </span>
               </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Total Payable</span>
+                <span className="font-bold text-gray-900 font-mono">
+                  ₹{(orderResult?.total_amount || orderResult?.order?.total_amount || finalPayable).toLocaleString("en-IN")}
+                </span>
+              </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-xs text-emerald-800 bg-emerald-50 px-2 py-1.5 rounded-lg border border-emerald-200 font-bold">
+                  <span className="flex items-center gap-1">
+                    <span>🎉</span> Total Promotion Savings
+                  </span>
+                  <span>− ₹{discount.toLocaleString("en-IN")}</span>
+                </div>
+              )}
               {coinDiscount > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Coins Redeemed</span>
@@ -1026,10 +1116,28 @@ const CheckoutModal = ({
                   </span>
                 </div>
               )}
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-500">Delivery</span>
-                <span className="font-semibold text-gray-900">
-                  {address.city}, {address.state}
+              {/* Items Breakdown */}
+              <div className="border-t border-gray-200 pt-2 space-y-1.5">
+                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block">Items in this order:</span>
+                {items.map((it, idx) => {
+                  const isBogo = it.deal_type === "bogo" || (it.deal_text && it.deal_text.toLowerCase().includes("bogo"));
+                  return (
+                    <div key={idx} className="flex justify-between items-center text-xs text-gray-700">
+                      <span className="truncate max-w-[210px] flex items-center gap-1">
+                        <span>{it.name || it.product_name}</span>
+                        {isBogo && <span className="text-[9px] bg-rose-100 text-rose-800 px-1 py-0.2 rounded font-black">BOGO</span>}
+                      </span>
+                      <span className="font-mono font-medium text-gray-900 shrink-0">
+                        Qty {it.quantity || 1} × ₹{(it.price || 0).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex justify-between text-sm border-t border-gray-200 pt-2">
+                <span className="text-gray-500">Delivery To</span>
+                <span className="font-semibold text-gray-900 text-right truncate max-w-[220px]">
+                  {address.city}, {address.state} - {address.postal_code}
                 </span>
               </div>
             </div>

@@ -2,6 +2,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import Optional, List
 from datetime import datetime
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 
 class ReviewRepository:
@@ -9,8 +10,8 @@ class ReviewRepository:
         self.collection = db["reviews"]
 
     async def create(self, review_data: dict) -> dict:
-        review_data["created_at"] = datetime.now()
-        review_data["updated_at"] = datetime.now()
+        review_data["created_at"] = now_utc()
+        review_data["updated_at"] = now_utc()
         review_data["helpful_count"] = 0
         result = await self.collection.insert_one(review_data)
         review_data["_id"] = str(result.inserted_id)
@@ -52,7 +53,7 @@ class ReviewRepository:
         return reviews
 
     async def update(self, review_id: str, review_data: dict) -> Optional[dict]:
-        review_data["updated_at"] = datetime.now()
+        review_data["updated_at"] = now_utc()
         result = await self.collection.find_one_and_update(
             {"_id": ObjectId(review_id)},
             {"$set": review_data},

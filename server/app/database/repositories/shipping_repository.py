@@ -20,6 +20,7 @@ from bson import ObjectId
 from pymongo.database import Database
 
 from app.models.shipping import ShippingEvent, ShippingInfo
+from app.utils.timezone import now_utc
 
 
 class ShippingRepository:
@@ -187,7 +188,7 @@ class ShippingRepository:
         """Merge `shipping_info` fields into `orders.<id>.shipping` and sync root fields."""
         data = shipping_info.to_dict()
         set_fields = {f"shipping.{k}": v for k, v in data.items()}
-        set_fields["updated_at"] = datetime.now()
+        set_fields["updated_at"] = now_utc()
 
         # Synchronize top-level helpers
         if shipping_info.awb:
@@ -219,7 +220,7 @@ class ShippingRepository:
 
     async def update_shipping_by_awb(self, awb: str, fields: dict) -> Optional[dict]:
         set_fields = {f"shipping.{k}": v for k, v in fields.items()}
-        set_fields["updated_at"] = datetime.now()
+        set_fields["updated_at"] = now_utc()
 
         def _update():
             return self.orders.find_one_and_update(
@@ -236,7 +237,7 @@ class ShippingRepository:
             prev_status = prev.get("status") if prev else None
             self.orders.update_one(
                 {"_id": ObjectId(order_id)},
-                {"$set": {"status": status, "updated_at": datetime.now()}},
+                {"$set": {"status": status, "updated_at": now_utc()}},
             )
             if prev:
                 user_id = str(prev.get("user_id") or "")

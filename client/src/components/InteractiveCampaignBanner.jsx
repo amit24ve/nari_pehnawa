@@ -140,8 +140,11 @@ const InteractiveCampaignBanner = () => {
   }
 
   const handleCtaClick = (link) => {
-    const target = link || "/category/sale";
-    if (target.startsWith("http://") || target.startsWith("https://")) {
+    let target = link || "/category/sale";
+    if (target.startsWith("http://")) {
+      target = "https://" + target.slice(7);
+    }
+    if (target.startsWith("https://")) {
       window.location.href = target;
     } else {
       navigate(target);

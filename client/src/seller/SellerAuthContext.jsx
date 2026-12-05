@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { useAuth } from "../context/AuthProvider";
 import {
   getSellerToken,
   setSellerToken,
@@ -10,6 +11,7 @@ import {
 const SellerAuthContext = createContext(null);
 
 export const SellerAuthProvider = ({ children }) => {
+  const auth = useAuth();
   const [seller, setSeller] = useState(() => getSellerStoredUser());
   const [token, setToken] = useState(() => getSellerToken());
   const [loading, setLoading] = useState(true);
@@ -45,15 +47,27 @@ export const SellerAuthProvider = ({ children }) => {
     refreshSeller();
 
     const handleSync = () => {
-      setToken(getSellerToken());
-      refreshSeller();
+      const t = getSellerToken();
+      setToken(t);
+      if (!t) {
+        setSeller(null);
+      } else {
+        refreshSeller();
+      }
+    };
+
+    const handleLogoutEvent = () => {
+      setToken("");
+      setSeller(null);
     };
 
     window.addEventListener("storage", handleSync);
     window.addEventListener("np_seller_token_set", handleSync);
+    window.addEventListener("np_user_logout", handleLogoutEvent);
     return () => {
       window.removeEventListener("storage", handleSync);
       window.removeEventListener("np_seller_token_set", handleSync);
+      window.removeEventListener("np_user_logout", handleLogoutEvent);
     };
   }, [refreshSeller]);
 
@@ -81,22 +95,14 @@ export const SellerAuthProvider = ({ children }) => {
     return res;
   };
 
-  const logout = () => {
+  const logout = async () => {
     setSellerToken("");
     setSellerStoredUser(null);
     setSeller(null);
     setToken("");
-    try {
-      localStorage.removeItem("np_seller_token");
-      localStorage.removeItem("np_seller_user");
-      localStorage.removeItem("seller_token");
-      localStorage.removeItem("seller_user");
-      sessionStorage.clear();
-      if (typeof window !== "undefined" && "caches" in window) {
-        window.caches.keys().then((names) => names.forEach((n) => window.caches.delete(n))).catch(() => {});
-      }
-    } catch (_) {}
-    window.location.replace("/");
+    if (auth?.logout) {
+      await auth.logout();
+    }
   };
 
   const value = {

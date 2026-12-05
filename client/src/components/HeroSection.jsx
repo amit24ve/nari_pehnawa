@@ -2,43 +2,13 @@ import React, { useState, useEffect, useCallback } from "react";
 import { ChevronLeft, ChevronRight, X, Sparkles, ArrowRight } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { NariHeadingDecoration } from "./NariHeadingDecoration";
-import { resolveImageUrl, DEFAULT_HERO_FALLBACK } from "../utils/imageUrl";
+import { resolveImageUrl } from "../utils/imageUrl";
 
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
-// Fallback hero slides using local Nari Pehnawa brand banners
-const FALLBACK_SLIDES = [
-  {
-    id: "f1",
-    image: "/hero_slide_1.png",
-    alt: "Heritage Woven into Every Drape",
-    title: "Heritage Woven Into Every Drape",
-    subtitle: "Discover the finest ethnic wear for the modern Indian woman",
-    cta_text: "Shop Now",
-    cta_link: "/category/anarkali-kurtis",
-  },
-  {
-    id: "f2",
-    image: "/hero_slide_2.png",
-    alt: "Embrace the Elegance of Tradition",
-    title: "Embrace The Elegance Of Tradition",
-    subtitle: "Chikankari, Palazzo Sets & more — crafted with love",
-    cta_text: "Explore Collection",
-    cta_link: "/category/chikankari-kurtis",
-  },
-  {
-    id: "f3",
-    image: "/hero_slide_3.png",
-    alt: "Royal Threads — Up to 50% Off",
-    title: "Royal Threads — Up To 50% Off",
-    subtitle: "Festive season deals on premium ethnic wear",
-    cta_text: "View Offers",
-    cta_link: "/category/embroidered-kurtis",
-  },
-];
-
 const HeroSection = () => {
-  const [slides, setSlides] = useState(FALLBACK_SLIDES);
+  const [slides, setSlides] = useState([]);
+  const [heroLoading, setHeroLoading] = useState(true);
   const [current, setCurrent] = useState(0);
   const [prevIndex, setPrevIndex] = useState(null);
   const [direction, setDirection] = useState("next"); // "next" | "prev"
@@ -49,17 +19,38 @@ const HeroSection = () => {
   const touchEndX = React.useRef(0);
   const navigate = useNavigate();
 
-  // Fetch slides from backend (admin can manage them via Settings)
+  // Fetch slides from backend (admin can manage them via Hero Banners) + instant cache invalidation
   useEffect(() => {
-    fetch(`${API_BASE}/slider/?active_only=true`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setSlides(data);
-          setCurrent(0);
-        }
-      })
-      .catch(() => {/* keep fallback */});
+    let activeController = null;
+    const loadSlides = () => {
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+      const controller = activeController;
+      fetch(`${API_BASE}/slider/?active_only=true`, { signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setSlides(data);
+            setCurrent(0);
+          } else {
+            setSlides([]);
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSlides([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setHeroLoading(false);
+        });
+    };
+
+    setHeroLoading(true);
+    loadSlides();
+    window.addEventListener("np_cache_invalidated", loadSlides);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", loadSlides);
+      if (activeController) activeController.abort();
+    };
   }, []);
 
   const go = useCallback(
@@ -88,17 +79,29 @@ const HeroSection = () => {
     go(prevIdx, "prev");
   }, [current, slides.length, go]);
 
-  // Preload adjacent images into browser memory to eliminate any loading flicker
+  // Preload critical primary hero slide via <link rel="preload"> and next adjacent slide only
   useEffect(() => {
     if (!slides.length) return;
+    const primarySrc = slides[0]?.image ? resolveImageUrl(slides[0].image, "", slides[0].updated_at) : "";
+    let preloadLink = null;
+    if (primarySrc) {
+      preloadLink = document.createElement("link");
+      preloadLink.rel = "preload";
+      preloadLink.as = "image";
+      preloadLink.href = primarySrc;
+      preloadLink.setAttribute("fetchpriority", "high");
+      document.head.appendChild(preloadLink);
+    }
     const nextIdx = (current + 1) % slides.length;
-    const prevIdx = (current - 1 + slides.length) % slides.length;
-    [slides[current]?.image, slides[nextIdx]?.image, slides[prevIdx]?.image].forEach((src) => {
-      if (src) {
-        const preImg = new Image();
-        preImg.src = resolveImageUrl(src, DEFAULT_HERO_FALLBACK);
+    if (nextIdx !== current && slides[nextIdx]?.image) {
+      const preImg = new Image();
+      preImg.src = resolveImageUrl(slides[nextIdx].image, "", slides[nextIdx].updated_at);
+    }
+    return () => {
+      if (preloadLink && preloadLink.parentNode) {
+        preloadLink.parentNode.removeChild(preloadLink);
       }
-    });
+    };
   }, [current, slides]);
 
   // Auto-advance slowly every 5.5s (relaxed, slow pace so user can admire the zoom effect before sliding)
@@ -210,9 +213,17 @@ const HeroSection = () => {
             z-index: 5;
           }
         `}</style>
-        <div className="home-hero-slider relative w-full overflow-hidden">
+        <div className="home-hero-slider relative w-full overflow-hidden bg-stone-100">
+          {heroLoading && (
+            <div className="absolute inset-0 bg-stone-200 animate-pulse" aria-hidden="true" />
+          )}
+          {!heroLoading && slides.length === 0 && (
+            <div className="absolute inset-0 flex items-center justify-center bg-stone-100 text-stone-400 text-sm">
+              No active hero banners configured.
+            </div>
+          )}
           {slides.map((slide, i) => {
-            const resolvedSrc = resolveImageUrl(slide.image, DEFAULT_HERO_FALLBACK);
+            const resolvedSrc = resolveImageUrl(slide.image, "", slide.updated_at);
             const hasText = Boolean(slide.title || slide.subtitle || (slide.cta_text && slide.cta_link && slide.cta_link !== "/"));
 
             const isCurrent = i === current;
@@ -241,20 +252,29 @@ const HeroSection = () => {
                 className={`absolute inset-0 overflow-hidden bg-stone-900 ${animClass}`}
               >
                 {/* Background image with slow Ken Burns zoom */}
-                <img
-                  key={imgKey}
-                  src={resolvedSrc}
-                  alt={slide.alt || slide.title || "Nari Pehnawa"}
-                  className={`w-full h-full object-cover object-top ${
-                    isCurrent ? "hero-kenburns-zoom" : isPrev ? "hero-kenburns-hold" : ""
-                  }`}
-                  loading={i === 0 ? "eager" : "lazy"}
-                  decoding={i === 0 ? "sync" : "async"}
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = DEFAULT_HERO_FALLBACK;
-                  }}
-                />
+                {resolvedSrc ? (
+                  <img
+                    key={imgKey}
+                    src={resolvedSrc}
+                    alt={slide.alt || slide.title || "Nari Pehnawa"}
+                    className={`w-full h-full object-cover object-top ${
+                      isCurrent ? "hero-kenburns-zoom" : isPrev ? "hero-kenburns-hold" : ""
+                    }`}
+                    width={1920}
+                    height={720}
+                    fetchPriority={i === 0 ? "high" : "low"}
+                    loading={i === 0 ? "eager" : "lazy"}
+                    decoding={i === 0 ? "sync" : "async"}
+                    onError={(e) => {
+                      e.target.onerror = null;
+                      e.target.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <div className="w-full h-full bg-stone-200 flex items-center justify-center text-stone-400 text-xs">
+                    Banner image unavailable
+                  </div>
+                )}
 
                 {/* Gradient overlay for readability if slide has text */}
                 {hasText && (

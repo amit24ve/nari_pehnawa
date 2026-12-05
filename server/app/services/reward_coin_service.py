@@ -9,6 +9,7 @@ Reward Coin Service (Nari Pehnawa Coins):
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 
 COINS_PER_RUPEE = 10  # 10 Coins = ₹1
@@ -182,7 +183,7 @@ class RewardCoinService:
                     "rupee_value": discount_amount,
                     "balance_after": new_balance,
                     "description": f"Redeemed {actual_coins_used} Coins (₹{discount_amount:.2f} off) on Order #{order_number}",
-                    "created_at": datetime.now()
+                    "created_at": now_utc()
                 })
                 current_balance = new_balance
 
@@ -209,7 +210,7 @@ class RewardCoinService:
                 "rupee_value": round(coins_earned / COINS_PER_RUPEE, 2),
                 "balance_after": new_balance,
                 "description": f"Earned {coins_earned} Reward Coins on Order #{order_number}",
-                "created_at": datetime.now()
+                "created_at": now_utc()
             })
             coins_awarded = True
 
@@ -289,19 +290,19 @@ class RewardCoinService:
             "rupee_value": round(coins_to_award / COINS_PER_RUPEE, 2),
             "balance_after": new_balance,
             "description": f"Earned {coins_to_award} Reward Coins on Delivered Order #{order_number}",
-            "created_at": datetime.now()
+            "created_at": now_utc()
         })
 
         # Mark order as coins_awarded
         if ObjectId.is_valid(order_id):
             self.orders.update_one(
                 {"_id": ObjectId(order_id)},
-                {"$set": {"coins_awarded": True, "coins_earned": coins_to_award, "coins_awarded_at": datetime.now()}}
+                {"$set": {"coins_awarded": True, "coins_earned": coins_to_award, "coins_awarded_at": now_utc()}}
             )
         else:
             self.orders.update_one(
                 {"_id": order_id},
-                {"$set": {"coins_awarded": True, "coins_earned": coins_to_award, "coins_awarded_at": datetime.now()}}
+                {"$set": {"coins_awarded": True, "coins_earned": coins_to_award, "coins_awarded_at": now_utc()}}
             )
 
         return coins_to_award
@@ -400,7 +401,7 @@ class RewardCoinService:
                 "rupee_value": round(coins_used / COINS_PER_RUPEE, 2),
                 "balance_after": new_balance,
                 "description": f"Refunded {coins_used} Coins from {action_type} Order #{order_number}",
-                "created_at": datetime.now()
+                "created_at": now_utc()
             })
             current_balance = new_balance
 
@@ -453,14 +454,14 @@ class RewardCoinService:
                 "rupee_value": round(coins_earned / COINS_PER_RUPEE, 2),
                 "balance_after": new_balance,
                 "description": f"Deducted {coins_earned} Coins from {action_type} Order #{order_number}",
-                "created_at": datetime.now()
+                "created_at": now_utc()
             })
 
         # 5. Update Order Document Flags
         order_update_fields = {
             "coins_reversed": True,
             "coins_awarded": False,
-            "updated_at": datetime.now()
+            "updated_at": now_utc()
         }
         if coins_used > 0:
             order_update_fields["coins_refunded"] = True
@@ -502,7 +503,7 @@ class RewardCoinService:
             "rupee_value": round(abs(actual_delta) / COINS_PER_RUPEE, 2),
             "balance_after": new_balance,
             "description": f"Admin Adjustment ({admin_email}): {reason}",
-            "created_at": datetime.now()
+            "created_at": now_utc()
         })
 
         return {

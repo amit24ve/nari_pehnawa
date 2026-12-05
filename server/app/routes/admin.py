@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from app.database import get_database
 from app.security import require_admin
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -213,7 +214,7 @@ def update_delivery_settings(data: dict, current_user: dict = Depends(require_ad
                 "key": "delivery_settings",
                 "free_delivery_order_count": free_count,
                 "default_delivery_charge": default_charge,
-                "updated_at": datetime.now()
+                "updated_at": now_utc()
             }
         },
         upsert=True
@@ -703,7 +704,7 @@ def update_welcome_popup_config(data: dict, current_user: dict = Depends(require
         "discount_subtitle": str(data.get("discount_subtitle", "OFF")).strip(),
         "order_text": str(data.get("order_text", "YOUR FIRST ORDER")).strip(),
         "sub_text": str(data.get("sub_text", "Authentic Kurtis, Suits & Ethnic Wear")).strip(),
-        "updated_at": datetime.now(),
+        "updated_at": now_utc(),
         "updated_by": current_user.get("email", "admin"),
     }
     db["admin_settings"].update_one(

@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 import httpx
+from app.utils.timezone import now_utc
 
 if TYPE_CHECKING:
     from app.database.repositories.shipping_repository import ShippingRepository
@@ -280,13 +281,31 @@ class ShiprocketService:
         # Ensure clean, human-readable order number is passed to Shiprocket (so label prints Order#: ORD_... instead of 24-hex ObjectId)
         clean_order_num = str(order_data.get("order_number") or order_id).strip()
         if len(clean_order_num) == 24 and all(c in "0123456789abcdef" for c in clean_order_num):
-            ts = datetime.now().strftime("%Y%m%d")
+            ts = now_utc().strftime("%Y%m%d")
             clean_order_num = f"ORD_{ts}_{clean_order_num[-4:].upper()}"
+
+        pm = str(order_data.get("payment_method", "")).upper()
+        ps = str(order_data.get("payment_status", "")).lower()
+        is_prepaid = (pm not in ("COD", "CASH ON DELIVERY", "")) and (ps == "captured" or pm in ("PREPAID", "RAZORPAY", "ONLINE"))
+
+        # Resolve pickup location: prefer order's assigned location, fallback to active default warehouse (Home)
+        assigned_pickup = str(order_data.get("pickup_location") or "").strip()
+        if not assigned_pickup or assigned_pickup.lower() in ("home-1", "allahabad"):
+            try:
+                from app.database import get_database
+                db = get_database()
+                default_wh = db["warehouses"].find_one({"is_default": True, "is_active": True})
+                if default_wh and default_wh.get("pickup_location"):
+                    assigned_pickup = default_wh["pickup_location"]
+            except Exception:
+                pass
+        if not assigned_pickup:
+            assigned_pickup = shiprocket_pickup_location or "Home"
 
         payload = {
             "order_id": clean_order_num,
-            "order_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "pickup_location": order_data.get("pickup_location") or shiprocket_pickup_location,
+            "order_date": now_utc().strftime("%Y-%m-%d %H:%M"),
+            "pickup_location": assigned_pickup,
             "channel_id": str(shiprocket_channel_id).strip() if (shiprocket_channel_id and str(shiprocket_channel_id).strip() not in ("0", "")) else "",
             "comment": f"Nari Pehnawa Order {clean_order_num}",
             "billing_customer_name": first_name,
@@ -590,14 +609,14 @@ class ShiprocketService:
         try:
             await self.schedule_pickup(shipment_id)
             info.pickup_status = "scheduled"
-            info.pickup_scheduled_date = datetime.now().strftime("%Y-%m-%d")
+            info.pickup_scheduled_date = now_utc().strftime("%Y-%m-%d")
             info.shipment_status = "pickup_scheduled"
         except ShiprocketAPIError as exc:
             logger.warning("fulfill_order: pickup scheduling failed for shipment %s: %s", shipment_id, exc)
             info.error = f"Pickup scheduling failed: {exc}"
             info.pickup_status = "failed"
 
-        info.last_synced_at = datetime.now()
+        info.last_synced_at = now_utc()
         await repo.update_shipping_info(order_id, info)
         return info.to_dict()
 

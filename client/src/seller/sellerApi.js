@@ -1,3 +1,5 @@
+import { getIndianDateInputValue } from "../utils/dateTime";
+
 /**
  * Seller Portal API Client for Nari Pehnawa
  */
@@ -6,7 +8,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:71
 
 export const getSellerToken = () => {
   try {
-    return localStorage.getItem("np_seller_token") || localStorage.getItem("neel_token") || localStorage.getItem("token") || "";
+    return localStorage.getItem("np_seller_token") || "";
   } catch {
     return "";
   }
@@ -24,7 +26,7 @@ export const setSellerToken = (token) => {
 
 export const getSellerStoredUser = () => {
   try {
-    const raw = localStorage.getItem("np_seller_user") || localStorage.getItem("neel_admin_user");
+    const raw = localStorage.getItem("np_seller_user");
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -61,12 +63,23 @@ const sellerRequest = async (endpoint, options = {}) => {
   const response = await fetch(url, { ...options, headers });
 
   if (response.status === 401) {
-    // Unauthorized / expired token
+    // Unauthorized / expired token -> delegate to centralized session-expired handler
     setSellerToken("");
     setSellerStoredUser(null);
+    try {
+      window.dispatchEvent(
+        new CustomEvent("np_session_expired", {
+          detail: { message: "Your session has expired. Please log in again." },
+        })
+      );
+    } catch (_) {}
   }
 
   const data = await response.json().catch(() => ({}));
+  if (response.status === 403) {
+    const errMsg = data?.detail || data?.message || "Access denied: You do not have permission to perform this action.";
+    throw new Error(typeof errMsg === "string" ? errMsg : JSON.stringify(errMsg));
+  }
   if (!response.ok) {
     const errorMsg = data?.detail || data?.message || "An error occurred with your seller request";
     throw new Error(typeof errorMsg === "string" ? errorMsg : JSON.stringify(errorMsg));
@@ -168,7 +181,7 @@ export const sellerApi = {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nari_pehnawa_${type}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `nari_pehnawa_${type}_${getIndianDateInputValue()}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -263,6 +276,17 @@ export const sellerApi = {
 
   syncShiprocketWarehouse: () =>
     sellerRequest("/seller/warehouse/sync-shiprocket", { method: "POST" }),
+
+  matchWarehouse: (dispatchLocation = "", pickupLocation = "") => {
+    const params = new URLSearchParams();
+    if (dispatchLocation) params.set("dispatch_location", dispatchLocation);
+    if (pickupLocation) params.set("pickup_location", pickupLocation);
+    const qs = params.toString();
+    return sellerRequest(`/seller/warehouse/match${qs ? `?${qs}` : ""}`);
+  },
+
+  submitProduct: (id) =>
+    sellerRequest(`/seller/products/${id}/submit`, { method: "POST" }),
 };
 
 export default sellerApi;

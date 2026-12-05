@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.utils.timezone import now_utc
 
 
 class OrderLog(BaseModel):
@@ -14,7 +15,7 @@ class OrderLog(BaseModel):
     changed_by: Optional[str] = None  # user_id of admin/customer, or "system"
     changed_by_role: Optional[str] = None  # admin | customer | system
     reason: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True
@@ -31,7 +32,7 @@ class InventoryLog(BaseModel):
     stock_before: int
     stock_after: int
     reason: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True
@@ -50,7 +51,7 @@ class PaymentLog(BaseModel):
     amount: Optional[float] = None
     raw_payload: Optional[dict] = None
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True

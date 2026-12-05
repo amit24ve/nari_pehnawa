@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { NariHeadingDecoration } from "./NariHeadingDecoration";
+import SmartImage from "./SmartImage";
 import {
   ChevronDown,
   ChevronUp,
@@ -25,6 +26,7 @@ import {
 import { useWishlist } from "../context/WishlistProvider";
 import useSEO from "../hooks/useSEO";
 import { resolveImageUrl, DEFAULT_HERO_FALLBACK, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
+import { trackViewItemList } from "../utils/ecommerceAnalytics";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -74,8 +76,13 @@ const CatProductCard = ({ product, onWishlistToggle, isWishlisted, index = 0, is
             ? "rounded-2xl border-[#8B0000]"
             : `${pebbleClass} border-[#8B0000]/15`
       } group-hover:rounded-2xl group-active:rounded-2xl shadow-md border-2 group-hover:border-[#8B0000] group-active:border-[#8B0000] transition-all duration-500 ease-in-out`}>
-        {/* Deal Badge (BOGO / Buy 2 Get 1 / etc) - ONLY on Sale page */}
-        {isSalePage ? (
+        {/* Deal Badge (BOGO / Buy 2 Get 1 / etc) */}
+        {product.deal_type === "bogo" ? (
+          <span className="absolute top-2.5 left-2.5 z-20 bg-gradient-to-r from-[#8B0000] via-rose-700 to-amber-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider shadow-lg border border-white/30 flex items-center gap-1 animate-pulse">
+            <Sparkles className="w-3 h-3 fill-white text-white" />
+            {product.deal_text || "BUY 1 GET 1 FREE"}
+          </span>
+        ) : isSalePage ? (
           (product.deal_text || product.on_sale) ? (
             <span className="absolute top-2.5 left-2.5 z-20 bg-gradient-to-r from-[#8B0000] via-rose-700 to-amber-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full uppercase tracking-wider shadow-lg border border-white/30 flex items-center gap-1 animate-pulse">
               <Sparkles className="w-3 h-3 fill-white text-white" />
@@ -111,16 +118,14 @@ const CatProductCard = ({ product, onWishlistToggle, isWishlisted, index = 0, is
           />
         </button>
 
-        <img
-          src={resolveImageUrl(product.image, DEFAULT_FALLBACK_IMAGE)}
+        <SmartImage
+          src={product.image}
+          version={product.updated_at || product.id}
           alt={product.name}
           loading="lazy"
           decoding="async"
-          onError={(e) => {
-            e.target.onerror = null;
-            e.target.src = DEFAULT_FALLBACK_IMAGE;
-          }}
-          className={`w-full h-[260px] sm:h-[290px] object-cover transition-transform duration-700 group-hover:scale-105 ${
+          wrapperClassName="w-full h-[260px] sm:h-[290px]"
+          className={`w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 ${
               isHovered ? "scale-105" : ""
           }`}
         />
@@ -171,8 +176,10 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
   const slug =
     urlSlug || (propCategoryName || "").toLowerCase().replace(/\s+/g, "-");
   const displayName =
-    propCategoryName ||
-    (urlSlug || "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    slug === "bogo" || slug === "bogo-sale"
+      ? "Buy 1 Get 1 Free (BOGO)"
+      : propCategoryName ||
+        (urlSlug || "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   useSEO(
     `${displayName} | Nari Pehnawa | Traditional Ka Tadka`,
@@ -308,6 +315,8 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
           url = `${API_BASE_URL}/products/?is_new=true&limit=100&sort_by=created_at&sort_order=-1`;
         } else if (slug === "sale") {
           url = `${API_BASE_URL}/products/?on_sale=true&limit=100`;
+        } else if (slug === "bogo" || slug === "bogo-sale") {
+          url = `${API_BASE_URL}/products/?category=bogo&limit=100`;
         } else {
           url = `${API_BASE_URL}/products/?category=${encodeURIComponent(
             slug,
@@ -317,8 +326,19 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
         const res = await fetch(url);
         if (!res.ok) throw new Error(`Server error: ${res.status}`);
         const data = await res.json();
-        const normalized = data.map((p) => ({ ...p, id: p._id || p.id }));
+        // De-duplicate any accidental duplicate entries by ID/SKU
+        const uniqueMap = new Map();
+        data.forEach((p) => {
+          const key = p._id || p.id || p.sku;
+          if (!uniqueMap.has(key)) {
+            uniqueMap.set(key, { ...p, id: p._id || p.id });
+          }
+        });
+        const normalized = Array.from(uniqueMap.values());
         setProducts(normalized);
+        if (normalized.length > 0) {
+          trackViewItemList(normalized, displayName);
+        }
       } catch (e) {
         setApiError(e.message);
       } finally {
@@ -588,7 +608,16 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
             </h1>
 
             {/* Tagline / Subtitle */}
-            {slug === "sale" ? (
+            {slug === "bogo" || slug === "bogo-sale" ? (
+              <div className="space-y-2 max-w-xl mx-auto">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-gradient-to-r from-amber-400 via-rose-300 to-amber-300 text-slate-900 shadow-md uppercase tracking-wider">
+                  🎁 BUY 1 GET 1 FREE OFFER
+                </span>
+                <p className="text-amber-100 text-xs sm:text-sm md:text-base font-medium drop-shadow">
+                  Add any 2 items to your cart — the matching or lower-priced item is automatically 100% FREE! Instant discount applied at checkout.
+                </p>
+              </div>
+            ) : slug === "sale" ? (
               <div className="space-y-2.5 max-w-xl mx-auto">
                 <p className="text-amber-200 text-xs sm:text-sm md:text-base font-medium drop-shadow">
                   {categoryInfo?.tagline || flashSale?.subtitle || "Exclusive Limited-Time Discounts on Authentic Handcrafted Styles"}

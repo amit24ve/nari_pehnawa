@@ -141,19 +141,30 @@ const LoginModal = ({ isOpen: propsIsOpen, onClose: propsOnClose }) => {
   }, [phoneOtpSent]);
 
   // Handle post-login actions
+  const { redirectAfterLogin } = useAuth();
   useEffect(() => {
     if (user && isOpen && !registrationSuccess) {
-      if (user.role === "seller" || user.is_seller) {
-        window.location.href = "/seller/dashboard";
+      const targetRedirect = redirectAfterLogin;
+      handleClose();
+      if (user.role === "seller" || user.role === "vendor" || user.is_seller) {
+        const dest = targetRedirect && (targetRedirect.startsWith("/seller") || targetRedirect.startsWith("/vendor"))
+          ? targetRedirect
+          : "/seller/dashboard";
+        navigate(dest, { replace: true });
         return;
       }
       if ((user.role === "admin" || user.role === "super_admin") && user.is_admin === true) {
-        window.location.href = "/admin/dashboard";
+        const dest = targetRedirect && targetRedirect.startsWith("/admin")
+          ? targetRedirect
+          : "/admin/dashboard";
+        navigate(dest, { replace: true });
         return;
       }
-      handleClose();
+      if (targetRedirect && targetRedirect.startsWith("/user")) {
+        navigate(targetRedirect, { replace: true });
+      }
     }
-  }, [user, isOpen, registrationSuccess]);
+  }, [user, isOpen, registrationSuccess, redirectAfterLogin, navigate]);
 
   if (!isOpen) return null;
 

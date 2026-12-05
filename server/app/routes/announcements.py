@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.database import get_database
 from app.security import require_admin
 from app.utils.cache import clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/announcements", tags=["Top Bar Announcements & Welcome Modal"])
 
@@ -92,7 +93,7 @@ def update_topbar_settings(
     is_enabled = bool(payload.get("is_enabled", True))
     db["admin_settings"].update_one(
         {"key": "topbar_settings"},
-        {"$set": {"key": "topbar_settings", "is_enabled": is_enabled, "updated_at": datetime.now()}},
+        {"$set": {"key": "topbar_settings", "is_enabled": is_enabled, "updated_at": now_utc()}},
         upsert=True
     )
     clear_api_cache()
@@ -134,7 +135,7 @@ def update_welcome_offer_modal_config(
     db = get_database()
     doc = data.dict()
     doc["key"] = "welcome_offer_modal"
-    doc["updated_at"] = datetime.now()
+    doc["updated_at"] = now_utc()
     doc["updated_by"] = current_user.get("email", "admin")
 
     db["admin_settings"].update_one(
@@ -181,7 +182,7 @@ def update_mystery_jar_offer_config(
     db = get_database()
     doc = data.dict()
     doc["key"] = "mystery_jar_offer"
-    doc["updated_at"] = datetime.now()
+    doc["updated_at"] = now_utc()
     doc["updated_by"] = current_user.get("email", "admin")
 
     db["admin_settings"].update_one(
@@ -206,10 +207,10 @@ def update_mystery_jar_offer_config(
                 "icon": "🎁",
                 "is_active": is_topbar_active,
                 "display_order": 0,
-                "updated_at": datetime.now(),
+                "updated_at": now_utc(),
             },
             "$setOnInsert": {
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
                 "created_by": current_user.get("email", "admin"),
             },
         },
@@ -220,7 +221,7 @@ def update_mystery_jar_offer_config(
         # Ensure Top Bar master switch is ON so visitors see the ticker
         db["admin_settings"].update_one(
             {"key": "topbar_settings"},
-            {"$set": {"is_enabled": True, "updated_at": datetime.now()}},
+            {"$set": {"is_enabled": True, "updated_at": now_utc()}},
             upsert=True,
         )
 
@@ -265,8 +266,8 @@ def create_announcement(data: AnnouncementCreate, current_user: dict = Depends(r
     """Admin endpoint: Create a new top bar announcement"""
     db = get_database()
     doc = data.dict()
-    doc["created_at"] = datetime.now()
-    doc["updated_at"] = datetime.now()
+    doc["created_at"] = now_utc()
+    doc["updated_at"] = now_utc()
     doc["created_by"] = current_user.get("email", "admin")
 
     res = db["announcements"].insert_one(doc)
@@ -291,7 +292,7 @@ def update_announcement(
     if not update_fields:
         raise HTTPException(status_code=400, detail="No fields provided for update")
 
-    update_fields["updated_at"] = datetime.now()
+    update_fields["updated_at"] = now_utc()
     update_fields["updated_by"] = current_user.get("email", "admin")
 
     res = db["announcements"].find_one_and_update(

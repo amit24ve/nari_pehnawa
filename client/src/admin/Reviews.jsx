@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatIndianDate, formatIndianDateTime } from '../utils/dateTime';
 import {
   Star,
   CheckCircle,
@@ -15,7 +16,13 @@ import {
   RefreshCw,
   Camera,
   Check,
-  X
+  X,
+  LayoutGrid,
+  List,
+  Eye,
+  ExternalLink,
+  Mail,
+  Phone
 } from 'lucide-react';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://naripehnawa.com:7100';
@@ -28,10 +35,12 @@ const Reviews = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [viewMode, setViewMode] = useState('table'); // 'table' | 'card'
+  const [detailReview, setDetailReview] = useState(null);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 6;
+  const itemsPerPage = viewMode === 'table' ? 10 : 6;
 
   const fetchReviews = async () => {
     setLoading(true);
@@ -278,8 +287,8 @@ const Reviews = () => {
         })}
       </div>
 
-      {/* Search and Filters */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-4">
+      {/* Search, Filters, and View Mode Switcher */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -291,11 +300,11 @@ const Reviews = () => {
           />
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-700 focus:outline-none cursor-pointer focus:border-[#0891b2]"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none cursor-pointer focus:border-[#0891b2]"
           >
             <option value="all">All Statuses</option>
             <option value="pending">Pending</option>
@@ -306,12 +315,40 @@ const Reviews = () => {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs text-slate-700 focus:outline-none cursor-pointer focus:border-[#0891b2]"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none cursor-pointer focus:border-[#0891b2]"
           >
             <option value="date">Sort by Date</option>
             <option value="rating">Sort by Rating</option>
             <option value="customer">Sort by Customer</option>
           </select>
+
+          {/* View Mode Toggle: Table View vs Card View */}
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button
+              onClick={() => setViewMode("table")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                viewMode === "table"
+                  ? "bg-white text-slate-800 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+              title="Switch to Table View"
+            >
+              <List className="w-3.5 h-3.5" />
+              Table
+            </button>
+            <button
+              onClick={() => setViewMode("card")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                viewMode === "card"
+                  ? "bg-white text-slate-800 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+              title="Switch to Card View"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Cards
+            </button>
+          </div>
         </div>
       </div>
 
@@ -319,123 +356,297 @@ const Reviews = () => {
       {loading && (
         <div className="bg-white border border-slate-200 p-12 rounded-2xl text-center shadow-sm">
           <div className="animate-spin w-8 h-8 border-2 border-transparent border-t-[#0891b2] rounded-full mx-auto mb-3"></div>
-          <p className="text-xs text-slate-500">Loading feedback list...</p>
+          <p className="text-xs text-slate-500">Loading reviews...</p>
         </div>
       )}
 
-      {/* Reviews List */}
+      {/* Reviews Content: Table View vs Card View */}
       {!loading && (
         paginatedReviews.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {paginatedReviews.map((r, idx) => (
-              <div key={r._id || idx} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4 text-xs text-left hover:border-slate-300 transition">
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0891b2] to-[#06b6d4] flex items-center justify-center font-bold text-white shadow-sm">
-                        {getInitials(getUserName(r))}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-slate-800 text-sm">{getUserName(r)}</h4>
-                        <span className="text-xs text-slate-400 font-mono">{getUserEmail(r)}</span>
-                      </div>
-                    </div>
-                    {getStatusBadge(r.status)}
-                  </div>
+          viewMode === "table" ? (
+            /* ── Table View ─────────────────────────────────────────── */
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
+                      <th className="py-3 px-4">Customer Info</th>
+                      <th className="py-3 px-4">Product Info</th>
+                      <th className="py-3 px-4">Rating</th>
+                      <th className="py-3 px-4">Review Details</th>
+                      <th className="py-3 px-4">Review Date</th>
+                      <th className="py-3 px-4">Approval Status</th>
+                      <th className="py-3 px-4 text-center">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paginatedReviews.map((r, idx) => {
+                      const formattedDate = formatIndianDate(r.created_at, "Recent");
 
-                  <div className="flex items-center gap-2">
-                    {renderStars(r.rating)}
-                    <span className="text-xs text-slate-300">•</span>
-                    <span className="text-xs text-slate-400 font-medium">
-                      {r.created_at
-                        ? new Date(r.created_at).toLocaleString("en-IN", {
-                            timeZone: "Asia/Kolkata",
-                            day: "2-digit",
-                            month: "short",
-                            year: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: true,
-                          }) + " IST"
-                        : "Recently"}
-                    </span>
-                  </div>
+                      return (
+                        <tr key={r._id || idx} className="hover:bg-slate-50/70 transition">
+                          {/* 1. Customer Information */}
+                          <td className="py-3.5 px-4 min-w-[170px]">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#0891b2] to-[#06b6d4] flex items-center justify-center font-bold text-white text-[11px] shrink-0 shadow-xs">
+                                {getInitials(getUserName(r))}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-slate-900 text-xs">
+                                  {getUserName(r)}
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                                  {getUserEmail(r)}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
 
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                    <span className="text-xs text-[#0891b2] font-bold flex items-center gap-1.5"><Package className="w-3.5 h-3.5" /> {getProductName(r)}</span>
-                    <p className="text-slate-700 mt-2 leading-relaxed italic">"{r.comment}"</p>
-                  </div>
+                          {/* 2. Product Information */}
+                          <td className="py-3.5 px-4 min-w-[180px]">
+                            <div className="flex items-center gap-2">
+                              {r.product?.image || r.product_image ? (
+                                <img
+                                  src={r.product?.image || r.product_image}
+                                  alt="Product"
+                                  className="w-9 h-9 object-cover rounded-lg border border-slate-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center text-slate-400 shrink-0">
+                                  <Package className="w-4 h-4" />
+                                </div>
+                              )}
+                              <div>
+                                <div className="font-medium text-slate-800 line-clamp-1 max-w-[150px]">
+                                  {getProductName(r)}
+                                </div>
+                                {r.product_id && (
+                                  <a
+                                    href={`/product/${r.product_id}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-[10px] text-[#0891b2] hover:underline inline-flex items-center gap-0.5 mt-0.5"
+                                  >
+                                    View Product <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          </td>
 
-                  {/* Uploaded Customer Photos */}
-                  {r.images && r.images.length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
-                        <Camera className="w-3.5 h-3.5 text-[#0891b2]" /> Customer Photos ({r.images.length}):
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {r.images.map((imgUrl, imgIdx) => (
-                          <img
-                            key={imgIdx}
-                            src={imgUrl}
-                            alt={`Customer review ${imgIdx + 1}`}
-                            onClick={() => setSelectedImage(imgUrl)}
-                            className="w-14 h-14 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 hover:scale-105 transition duration-150"
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                          {/* 3. Rating */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              {renderStars(r.rating)}
+                              <span className="font-bold text-slate-700 text-xs">
+                                {r.rating}.0
+                              </span>
+                            </div>
+                          </td>
 
-                {/* Moderation Controls */}
-                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                  {r.status === 'pending' && (
-                    <>
-                      <button
-                        onClick={() => handleApprove(r._id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold border border-emerald-200 transition"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => handleReject(r._id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl font-bold border border-rose-200 transition"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                        Reject
-                      </button>
-                    </>
-                  )}
-                  {r.status === 'rejected' && (
-                    <button
-                      onClick={() => handleApprove(r._id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold border border-emerald-200 transition"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      Approve
-                    </button>
-                  )}
-                  {r.status === 'approved' && (
-                    <button
-                      onClick={() => handleReject(r._id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl font-bold border border-rose-200 transition"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      Reject
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleDelete(r._id)}
-                    className="p-2 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl border border-slate-300 transition cursor-pointer shadow-2xs"
-                    title="Remove Review"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                          {/* 4. Review Details */}
+                          <td className="py-3.5 px-4 max-w-[240px]">
+                            <p className="text-slate-700 line-clamp-2 italic leading-relaxed text-xs">
+                              "{r.comment || "No comment provided."}"
+                            </p>
+                            {r.images && r.images.length > 0 && (
+                              <div className="flex items-center gap-1 mt-1.5">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0891b2] bg-cyan-50 px-1.5 py-0.5 rounded border border-cyan-100">
+                                  <Camera className="w-3 h-3" /> {r.images.length} photos
+                                </span>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* 5. Review Date */}
+                          <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 text-xs">
+                            <div className="flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{formattedDate}</span>
+                            </div>
+                          </td>
+
+                          {/* 6. Approval Status */}
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {getStatusBadge(r.status)}
+                          </td>
+
+                          {/* 7. Actions: Approve / Reject / Delete / View Details */}
+                          <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                onClick={() => setDetailReview(r)}
+                                title="View Full Details"
+                                className="p-1.5 rounded-lg text-[#0891b2] hover:bg-cyan-50 transition"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                              {r.status === "pending" && (
+                                <>
+                                  <button
+                                    onClick={() => handleApprove(r._id)}
+                                    title="Approve Review"
+                                    className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                                  >
+                                    <Check className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    onClick={() => handleReject(r._id)}
+                                    title="Reject Review"
+                                    className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </>
+                              )}
+                              {r.status === "rejected" && (
+                                <button
+                                  onClick={() => handleApprove(r._id)}
+                                  title="Approve Review"
+                                  className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                                >
+                                  <Check className="w-4 h-4" />
+                                </button>
+                              )}
+                              {r.status === "approved" && (
+                                <button
+                                  onClick={() => handleReject(r._id)}
+                                  title="Reject Review"
+                                  className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition"
+                                >
+                                  <X className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleDelete(r._id)}
+                                title="Delete Review"
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            ))}
-          </div>
+            </div>
+          ) : (
+            /* ── Card View ──────────────────────────────────────────── */
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {paginatedReviews.map((r, idx) => (
+                <div key={r._id || idx} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between space-y-4 text-xs text-left hover:border-slate-300 transition">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0891b2] to-[#06b6d4] flex items-center justify-center font-bold text-white shadow-sm">
+                          {getInitials(getUserName(r))}
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-slate-800 text-sm">{getUserName(r)}</h4>
+                          <span className="text-xs text-slate-400 font-mono">{getUserEmail(r)}</span>
+                        </div>
+                      </div>
+                      {getStatusBadge(r.status)}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {renderStars(r.rating)}
+                      <span className="text-xs text-slate-300">•</span>
+                      <span className="text-xs text-slate-400 font-medium">
+                        {formatIndianDateTime(r.created_at, "Recently")}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                      <span className="text-xs text-[#0891b2] font-bold flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5" /> {getProductName(r)}
+                      </span>
+                      <p className="text-slate-700 mt-2 leading-relaxed italic">"{r.comment}"</p>
+                    </div>
+
+                    {/* Uploaded Customer Photos */}
+                    {r.images && r.images.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                          <Camera className="w-3.5 h-3.5 text-[#0891b2]" /> Customer Photos ({r.images.length}):
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {r.images.map((imgUrl, imgIdx) => (
+                            <img
+                              key={imgIdx}
+                              src={imgUrl}
+                              alt={`Customer review ${imgIdx + 1}`}
+                              onClick={() => setSelectedImage(imgUrl)}
+                              className="w-14 h-14 object-cover rounded-xl border border-slate-200 cursor-pointer hover:opacity-90 hover:scale-105 transition duration-150"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Moderation Controls in Card View */}
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <button
+                      onClick={() => setDetailReview(r)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0891b2] hover:text-[#0e7490] px-2.5 py-1.5 rounded-lg hover:bg-cyan-50 transition"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> View Details
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      {r.status === 'pending' && (
+                        <>
+                          <button
+                            onClick={() => handleApprove(r._id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold border border-emerald-200 transition"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Approve
+                          </button>
+                          <button
+                            onClick={() => handleReject(r._id)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl font-bold border border-rose-200 transition"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {r.status === 'rejected' && (
+                        <button
+                          onClick={() => handleApprove(r._id)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold border border-emerald-200 transition"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Approve
+                        </button>
+                      )}
+                      {r.status === 'approved' && (
+                        <button
+                          onClick={() => handleReject(r._id)}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl font-bold border border-rose-200 transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Reject
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleDelete(r._id)}
+                        className="p-2 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl border border-slate-300 transition cursor-pointer shadow-2xs"
+                        title="Remove Review"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
         ) : (
           <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center shadow-xs">
             <Star className="w-12 h-12 text-slate-300 mx-auto mb-3 stroke-[1.5]" />
@@ -445,6 +656,165 @@ const Reviews = () => {
             </p>
           </div>
         )
+      )}
+
+      {/* Review Details Modal */}
+      {detailReview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setDetailReview(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              onClick={() => setDetailReview(null)}
+              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0891b2] to-[#06b6d4] flex items-center justify-center font-bold text-white shadow-sm">
+                {getInitials(getUserName(detailReview))}
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">{getUserName(detailReview)}</h3>
+                <span className="text-xs text-slate-500">{getUserEmail(detailReview)}</span>
+              </div>
+              <div className="ml-auto mr-8">
+                {getStatusBadge(detailReview.status)}
+              </div>
+            </div>
+
+            <div className="space-y-4 pt-2 border-t border-slate-100 text-xs">
+              {/* Product Info */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                  Product Details
+                </span>
+                <div className="flex items-center gap-3">
+                  {detailReview.product?.image || detailReview.product_image ? (
+                    <img
+                      src={detailReview.product?.image || detailReview.product_image}
+                      alt="Product"
+                      className="w-12 h-12 object-cover rounded-lg border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-lg bg-slate-200 flex items-center justify-center text-slate-400">
+                      <Package className="w-6 h-6" />
+                    </div>
+                  )}
+                  <div>
+                    <h4 className="font-bold text-slate-800 text-sm">{getProductName(detailReview)}</h4>
+                    {detailReview.product_id && (
+                      <a
+                        href={`/product/${detailReview.product_id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs text-[#0891b2] hover:underline inline-flex items-center gap-1 mt-0.5"
+                      >
+                        View Product Storefront <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Rating and Date */}
+              <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                    Rating
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {renderStars(detailReview.rating)}
+                    <span className="font-bold text-slate-800 text-sm">
+                      {detailReview.rating} out of 5 Stars
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                    Submitted Date
+                  </span>
+                  <span className="text-slate-700 font-medium">
+                    {formatIndianDateTime(detailReview.created_at, "Recently")}
+                  </span>
+                </div>
+              </div>
+
+              {/* Review Comment */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                  Customer Comment
+                </span>
+                <p className="text-slate-800 leading-relaxed italic text-sm mt-1">
+                  "{detailReview.comment || "No written comment provided."}"
+                </p>
+              </div>
+
+              {/* Photos */}
+              {detailReview.images && detailReview.images.length > 0 && (
+                <div>
+                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                    Uploaded Customer Photos ({detailReview.images.length})
+                  </span>
+                  <div className="flex flex-wrap gap-2.5">
+                    {detailReview.images.map((img, i) => (
+                      <img
+                        key={i}
+                        src={img}
+                        alt={`Photo ${i + 1}`}
+                        onClick={() => setSelectedImage(img)}
+                        className="w-16 h-16 object-cover rounded-xl border border-slate-200 cursor-pointer hover:scale-105 transition"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-between pt-4 border-t border-slate-200 mt-4">
+                <button
+                  onClick={() => {
+                    handleDelete(detailReview._id);
+                    setDetailReview(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:bg-rose-50 rounded-xl font-bold border border-rose-200 transition text-xs"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete Review
+                </button>
+
+                <div className="flex items-center gap-2">
+                  {detailReview.status !== "approved" && (
+                    <button
+                      onClick={() => {
+                        handleApprove(detailReview._id);
+                        setDetailReview((prev) => ({ ...prev, status: "approved" }));
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 text-white hover:bg-emerald-700 rounded-xl font-bold transition text-xs shadow-sm"
+                    >
+                      <Check className="w-3.5 h-3.5" /> Approve Review
+                    </button>
+                  )}
+                  {detailReview.status !== "rejected" && (
+                    <button
+                      onClick={() => {
+                        handleReject(detailReview._id);
+                        setDetailReview((prev) => ({ ...prev, status: "rejected" }));
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 text-white hover:bg-rose-700 rounded-xl font-bold transition text-xs shadow-sm"
+                    >
+                      <X className="w-3.5 h-3.5" /> Reject Review
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Pagination Footer */}

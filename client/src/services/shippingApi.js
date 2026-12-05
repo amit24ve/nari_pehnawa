@@ -18,7 +18,7 @@ function getToken() {
   );
 }
 
-async function request(path, { method = "GET", body, params } = {}) {
+async function request(path, { method = "GET", body, params, timeoutMs = 15000 } = {}) {
   let url = `${API_URL}${path}`;
   if (params) {
     const qs = new URLSearchParams(
@@ -27,14 +27,27 @@ async function request(path, { method = "GET", body, params } = {}) {
     if (qs) url += `?${qs}`;
   }
 
-  const res = await fetch(url, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getToken()}`,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${getToken()}`,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err.name === "AbortError") {
+      throw new Error("Shipping request timed out. Please retry.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 
   let data = null;
   try {
@@ -79,20 +92,28 @@ export const shippingApi = {
       body: { shipment_id: shipmentId, pickup_date: pickupDate },
     }),
 
-  /** Admin: get all registered pickup locations/warehouses from Shiprocket */
+  /** Admin: get all dynamic registered pickup locations/warehouses (never hardcoded) */
   getPickupLocations: async () => {
-    try {
-      const res = await request("/shipping/pickup-locations");
-      const list = Array.isArray(res) ? res : (res?.locations || res?.shipping_address || res?.data?.shipping_address || []);
-      if (list && list.length > 0) return list;
-    } catch (e) {
-      console.warn("Could not fetch Shiprocket pickup locations, using registered defaults:", e);
-    }
-    return [
-      { id: 1, pickup_location: "Home", city: "Sultanpur", state: "Uttar Pradesh", pin_code: "228151", is_primary_location: true },
-      { id: 2, pickup_location: "home-1", city: "Allahabad", state: "Uttar Pradesh", pin_code: "211006", is_primary_location: false }
-    ];
+    const res = await request("/shipping/pickup-locations");
+    const list = Array.isArray(res) ? res : (res?.locations || res?.shipping_address || res?.data?.shipping_address || []);
+    return list.filter(loc => {
+      const name = String(loc.pickup_location || "").toLowerCase();
+      const city = String(loc.city || "").toLowerCase();
+      return name !== "home-1" && !city.includes("allahabad") && !city.includes("prayagraj");
+    });
   },
+
+  syncPickupLocations: () =>
+    request("/shipping/pickup-locations/sync", { method: "POST" }),
+
+  createPickupLocation: (payload) =>
+    request("/shipping/pickup-locations", { method: "POST", body: payload }),
+
+  updatePickupLocation: (locationId, payload) =>
+    request(`/shipping/pickup-locations/${encodeURIComponent(locationId)}`, {
+      method: "PUT",
+      body: payload,
+    }),
 
   /** Admin: run the full create -> AWB -> pickup pipeline in one call */
   fulfillOrder: (orderId, pickupLocation) =>

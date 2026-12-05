@@ -29,6 +29,7 @@ from app.security import get_current_user, require_admin
 from app.services.inventory_service import InventoryService, StockLineItem
 from app.services.notification_service import NotificationService
 from app.services.refund_service import RefundService
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/returns", tags=["Returns"])
 
@@ -117,7 +118,7 @@ def create_return_request(payload: ReturnCreate, current_user: dict = Depends(ge
             except Exception:
                 delivery_time = None
         if delivery_time:
-            now = datetime.now(delivery_time.tzinfo) if delivery_time.tzinfo else datetime.now()
+            now = datetime.now(delivery_time.tzinfo) if delivery_time.tzinfo else now_utc()
             if (now - delivery_time).total_seconds() > return_days * 86400:
                 raise HTTPException(
                     status_code=400,
@@ -137,8 +138,8 @@ def create_return_request(payload: ReturnCreate, current_user: dict = Depends(ge
         "reason": payload.reason,
         "comments": payload.comments,
         "status": "requested",
-        "created_at": datetime.now(),
-        "updated_at": datetime.now(),
+        "created_at": now_utc(),
+        "updated_at": now_utc(),
     }
     result = db["returns"].insert_one(doc)
     from app.services.referral_service import try_reverse_for_order
@@ -229,7 +230,7 @@ def perform_return_action(
             f"Expected one of: {sorted(allowed_from)}",
         )
 
-    update: dict = {"status": new_status, "updated_at": datetime.now()}
+    update: dict = {"status": new_status, "updated_at": now_utc()}
     if action.action == "reject":
         update["rejection_reason"] = action.reason or "Not specified"
     if action.reason:
@@ -293,7 +294,7 @@ def perform_return_action(
         )
         db["returns"].update_one(
             {"_id": rid},
-            {"$set": {"status": "refund_initiated", "refund_id": refund["_id"], "updated_at": datetime.now()}},
+            {"$set": {"status": "refund_initiated", "refund_id": refund["_id"], "updated_at": now_utc()}},
         )
         _notify(db, order, NotificationEvent.REFUND_INITIATED, {"amount": f"{refund_amount:,.2f}"})
 

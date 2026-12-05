@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
 from datetime import datetime
+from app.utils.timezone import now_utc
 
 
 class GeoData(BaseModel):
@@ -60,8 +61,8 @@ class SecurityData(BaseModel):
 class VisitorBase(BaseModel):
     visitor_id: str
     user_id: Optional[str] = None
-    first_seen: datetime = Field(default_factory=datetime.now)
-    last_seen: datetime = Field(default_factory=datetime.now)
+    first_seen: datetime = Field(default_factory=now_utc)
+    last_seen: datetime = Field(default_factory=now_utc)
     total_visits: int = 1
     login_status: str = "Guest"  # Guest, Logged User, Registered User
     geo: Optional[GeoData] = None
@@ -87,7 +88,7 @@ class SessionBase(BaseModel):
     session_id: str
     visitor_id: str
     user_id: Optional[str] = None
-    start_time: datetime = Field(default_factory=datetime.now)
+    start_time: datetime = Field(default_factory=now_utc)
     end_time: Optional[datetime] = None
     duration: int = 0
     previous_session_duration: int = 0
@@ -121,7 +122,7 @@ class PageViewBase(BaseModel):
     path: str
     title: Optional[str] = None
     referrer: Optional[str] = None
-    entered_at: datetime = Field(default_factory=datetime.now)
+    entered_at: datetime = Field(default_factory=now_utc)
     exited_at: Optional[datetime] = None
     time_spent: int = 0
     scroll_percentage: float = 0.0
@@ -146,7 +147,7 @@ class ClickHeatmapBase(BaseModel):
     y: float  # Percentage of element/screen height
     target_tag: Optional[str] = None
     target_text: Optional[str] = None
-    timestamp: datetime = Field(default_factory=datetime.now)
+    timestamp: datetime = Field(default_factory=now_utc)
 
 
 class ClickHeatmapCreate(ClickHeatmapBase):
@@ -166,7 +167,7 @@ class CustomEventBase(BaseModel):
     event_type: str
     event_data: Dict[str, Any] = Field(default_factory=dict)
     path: str
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
 
 class CustomEventCreate(CustomEventBase):
@@ -185,7 +186,7 @@ class FormIntelligenceBase(BaseModel):
     session_id: str
     form_id: str
     data: Dict[str, Any] = Field(default_factory=dict)
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
 
 class FormIntelligenceCreate(FormIntelligenceBase):
@@ -205,7 +206,7 @@ class ConversionBase(BaseModel):
     conversion_type: str
     revenue: float = 0.0
     details: Dict[str, Any] = Field(default_factory=dict)
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
 
 class ConversionCreate(ConversionBase):
@@ -228,7 +229,7 @@ class AIInsightBase(BaseModel):
     intent_group: str = "unknown"
     classification: str = "unknown"
     recommendations: List[str] = Field(default_factory=list)
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
 
 
 class AIInsightCreate(AIInsightBase):

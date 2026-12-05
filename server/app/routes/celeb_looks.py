@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from app.database import get_database
 from app.security import require_admin
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/celeb-looks", tags=["CelebApprovedLooks"])
 
@@ -54,7 +55,7 @@ def get_celeb_looks(request: Request, active_only: bool = True):
 def create_celeb_look(data: CelebLookCreate, _admin=Depends(require_admin)):
     db = get_database()
     doc = data.model_dump()
-    doc["created_at"] = datetime.now()
+    doc["created_at"] = now_utc()
     result = db["celeb_approved_looks"].insert_one(doc)
     doc["_id"] = result.inserted_id
     clear_api_cache()
@@ -71,7 +72,7 @@ def update_celeb_look(look_id: str, data: CelebLookUpdate, _admin=Depends(requir
         filter_q = {"id": look_id}
 
     update = data.model_dump()
-    update["updated_at"] = datetime.now()
+    update["updated_at"] = now_utc()
     result = db["celeb_approved_looks"].find_one_and_update(
         filter_q, {"$set": update}, return_document=True
     )

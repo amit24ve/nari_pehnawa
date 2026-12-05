@@ -8,6 +8,7 @@ from datetime import datetime
 
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.utils.cache import clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
@@ -189,8 +190,8 @@ def create_review(review: ReviewCreate, current_user: dict = Depends(get_current
         review_data["verified_purchase"] = bool(has_purchased or review_data.get("verified_purchase"))
         review_data["status"] = "pending"  # Requires Admin Approval to appear publicly
         review_data["images"] = review.images or []
-        review_data["created_at"] = datetime.now()
-        review_data["updated_at"] = datetime.now()
+        review_data["created_at"] = now_utc()
+        review_data["updated_at"] = now_utc()
         review_data["helpful_count"] = 0
 
         result = reviews_collection.insert_one(review_data)
@@ -319,7 +320,7 @@ def update_review(review_id: str, review_update: ReviewUpdate, current_user: dic
         if not update_data:
             raise HTTPException(status_code=400, detail="No fields to update")
         
-        update_data["updated_at"] = datetime.now()
+        update_data["updated_at"] = now_utc()
         
         result = reviews_collection.find_one_and_update(
             {"_id": ObjectId(review_id)},
@@ -364,7 +365,7 @@ def approve_review(review_id: str, current_user: dict = Depends(require_admin)):
     try:
         result = reviews_collection.find_one_and_update(
             {"_id": ObjectId(review_id)},
-            {"$set": {"status": "approved", "updated_at": datetime.now()}},
+            {"$set": {"status": "approved", "updated_at": now_utc()}},
             return_document=True
         )
         if not result:
@@ -389,7 +390,7 @@ def reject_review(review_id: str, current_user: dict = Depends(require_admin)):
     try:
         result = reviews_collection.find_one_and_update(
             {"_id": ObjectId(review_id)},
-            {"$set": {"status": "rejected", "updated_at": datetime.now()}},
+            {"$set": {"status": "rejected", "updated_at": now_utc()}},
             return_document=True
         )
         if not result:

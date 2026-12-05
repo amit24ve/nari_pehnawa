@@ -2,6 +2,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import Optional, List
 from datetime import datetime
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 
 class CategoryRepository:
@@ -9,8 +10,8 @@ class CategoryRepository:
         self.collection = db["categories"]
 
     async def create(self, category_data: dict) -> dict:
-        category_data["created_at"] = datetime.now()
-        category_data["updated_at"] = datetime.now()
+        category_data["created_at"] = now_utc()
+        category_data["updated_at"] = now_utc()
         result = await self.collection.insert_one(category_data)
         category_data["_id"] = str(result.inserted_id)
         return category_data
@@ -35,7 +36,7 @@ class CategoryRepository:
         return categories
 
     async def update(self, category_id: str, category_data: dict) -> Optional[dict]:
-        category_data["updated_at"] = datetime.now()
+        category_data["updated_at"] = now_utc()
         result = await self.collection.find_one_and_update(
             {"_id": ObjectId(category_id)},
             {"$set": category_data},

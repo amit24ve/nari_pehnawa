@@ -1,6 +1,7 @@
 import datetime
 import random
 from app.database import get_database
+from app.utils.timezone import now_utc
 
 def seed_dummy_data():
     db = get_database()
@@ -15,14 +16,14 @@ def seed_dummy_data():
                 "full_name": "Neha Sharma",
                 "role": "customer",
                 "is_active": True,
-                "created_at": datetime.datetime.now() - datetime.timedelta(days=15)
+                "created_at": datetime.now_utc() - datetime.timedelta(days=15)
             },
             {
                 "email": "priya.verma@example.com",
                 "full_name": "Priya Verma",
                 "role": "customer",
                 "is_active": True,
-                "created_at": datetime.datetime.now() - datetime.timedelta(days=12)
+                "created_at": datetime.now_utc() - datetime.timedelta(days=12)
             }
         ])
         print("Seeded exactly 2 customer users successfully!")
@@ -35,7 +36,7 @@ def seed_dummy_data():
         db["orders"].delete_many({})
         
         orders_to_insert = []
-        now = datetime.datetime.now()
+        now = datetime.now_utc()
         
         # Exact 4 latest orders from the screenshot:
         latest_orders = [
@@ -200,7 +201,7 @@ def seed_dummy_data():
                 "rating": 5,
                 "comment": "Absolutely stunning fabric and beautiful embroidery! Got so many compliments on it.",
                 "status": "approved",
-                "created_at": datetime.datetime.now() - datetime.timedelta(days=1)
+                "created_at": datetime.now_utc() - datetime.timedelta(days=1)
             },
             {
                 "reviewer_name": "Priya Verma",
@@ -209,7 +210,7 @@ def seed_dummy_data():
                 "rating": 5,
                 "comment": "Very comfortable and premium fit. Highly recommended!",
                 "status": "approved",
-                "created_at": datetime.datetime.now() - datetime.timedelta(days=2)
+                "created_at": datetime.now_utc() - datetime.timedelta(days=2)
             },
             {
                 "reviewer_name": "Anjali Singh",
@@ -218,7 +219,7 @@ def seed_dummy_data():
                 "rating": 4,
                 "comment": "Nice color and prints. Perfect for office wear.",
                 "status": "approved",
-                "created_at": datetime.datetime.now() - datetime.timedelta(days=3)
+                "created_at": datetime.now_utc() - datetime.timedelta(days=3)
             }
         ])
         print("Seeded reviews successfully!")

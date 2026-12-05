@@ -165,7 +165,7 @@ async def get_geolocation(ip: str) -> dict:
 # Auto Archiver
 def archive_old_data(db):
     try:
-        ninety_days_ago = datetime.now() - timedelta(days=90)
+        ninety_days_ago = now_utc() - timedelta(days=90)
         db["pageviews"].delete_many({"entered_at": {"$lt": ninety_days_ago}})
         db["events"].delete_many({"created_at": {"$lt": ninety_days_ago}})
         db["clicks"].delete_many({"timestamp": {"$lt": ninety_days_ago}})
@@ -313,7 +313,7 @@ async def start_session(payload: SessionStartRequest, request: Request, bg_tasks
             {"visitor_id": payload.visitor_id},
             {
                 "$set": {
-                    "last_seen": datetime.now(),
+                    "last_seen": now_utc(),
                     "user_id": payload.user_id or visitor_exists.get("user_id"),
                     "login_status": login_status,
                     "geo": geo_info
@@ -325,8 +325,8 @@ async def start_session(payload: SessionStartRequest, request: Request, bg_tasks
         db["visitors"].insert_one({
             "visitor_id": payload.visitor_id,
             "user_id": payload.user_id,
-            "first_seen": datetime.now(),
-            "last_seen": datetime.now(),
+            "first_seen": now_utc(),
+            "last_seen": now_utc(),
             "total_visits": 1,
             "login_status": login_status,
             "geo": geo_info,
@@ -355,7 +355,7 @@ async def start_session(payload: SessionStartRequest, request: Request, bg_tasks
             "session_id": payload.session_id,
             "visitor_id": payload.visitor_id,
             "user_id": payload.user_id,
-            "start_time": datetime.now(),
+            "start_time": now_utc(),
             "end_time": None,
             "duration": 0,
             "previous_session_duration": prev_session_duration,
@@ -399,7 +399,7 @@ async def start_session(payload: SessionStartRequest, request: Request, bg_tasks
         "geo": geo_info,
         "device": device_info,
         "path": payload.landing_page or "/",
-        "timestamp": datetime.now().isoformat(),
+        "timestamp": now_utc().isoformat(),
         "returning": returning
     }
     await manager.broadcast(live_event)
@@ -418,7 +418,7 @@ async def track_pageview(payload: TrackRequest):
         db["pageviews"].update_many(
             {"session_id": payload.session_id, "visitor_id": payload.visitor_id, "exited_at": None},
             {"$set": {
-                "exited_at": datetime.now(),
+                "exited_at": now_utc(),
                 "time_spent": payload.time_spent,
                 "scroll_percentage": payload.scroll_percentage
             }}
@@ -431,7 +431,7 @@ async def track_pageview(payload: TrackRequest):
         "path": payload.path,
         "title": payload.title,
         "referrer": payload.referrer,
-        "entered_at": datetime.now(),
+        "entered_at": now_utc(),
         "exited_at": None,
         "time_spent": 0,
         "scroll_percentage": 0.0
@@ -440,8 +440,8 @@ async def track_pageview(payload: TrackRequest):
     # Update session duration and exit page
     session = db["sessions"].find_one({"session_id": payload.session_id})
     if session:
-        start_time = session.get("start_time", datetime.now())
-        duration = int((datetime.now() - start_time).total_seconds())
+        start_time = session.get("start_time", now_utc())
+        duration = int((now_utc() - start_time).total_seconds())
         
         pv_count = db["pageviews"].count_documents({"session_id": payload.session_id})
         bounce = pv_count <= 1
@@ -450,7 +450,7 @@ async def track_pageview(payload: TrackRequest):
             {"session_id": payload.session_id},
             {
                 "$set": {
-                    "end_time": datetime.now(),
+                    "end_time": now_utc(),
                     "duration": max(duration, 0),
                     "exit_page": payload.path,
                     "bounce": bounce
@@ -465,7 +465,7 @@ async def track_pageview(payload: TrackRequest):
         "session_id": payload.session_id,
         "path": payload.path,
         "title": payload.title,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": now_utc().isoformat()
     }
     await manager.broadcast(live_event)
 
@@ -482,7 +482,7 @@ async def track_event(payload: EventRequest):
         "event_type": payload.event_type,
         "event_data": payload.event_data,
         "path": payload.path,
-        "created_at": datetime.now()
+        "created_at": now_utc()
     })
 
     # Handle Search Keywords
@@ -543,7 +543,7 @@ async def track_event(payload: EventRequest):
             "conversion_type": payload.event_type,
             "revenue": revenue,
             "details": payload.event_data,
-            "created_at": datetime.now()
+            "created_at": now_utc()
         })
         
         # Checkout successful -> no longer an abandoned cart
@@ -560,7 +560,7 @@ async def track_event(payload: EventRequest):
         "event_type": payload.event_type,
         "event_data": payload.event_data,
         "path": payload.path,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": now_utc().isoformat()
     }
     await manager.broadcast(live_event)
 
@@ -577,7 +577,7 @@ async def track_heatmap_click(payload: ClickHeatmapRequest):
         "y": payload.y,
         "target_tag": payload.target_tag,
         "target_text": payload.target_text,
-        "timestamp": datetime.now()
+        "timestamp": now_utc()
     })
     return {"success": True}
 
@@ -589,7 +589,7 @@ async def track_heatmap_scroll(payload: ScrollHeatmapRequest):
         "session_id": payload.session_id,
         "path": payload.path,
         "max_scroll": payload.max_scroll,
-        "timestamp": datetime.now()
+        "timestamp": now_utc()
     })
     return {"success": True}
 
@@ -678,30 +678,25 @@ def get_visitor_intelligence_dashboard(
 ):
     db = get_database()
     
-    # Date Filtering Helper
-    now = datetime.now()
+    # Date Filtering Helper (Indian Standard Time - Asia/Kolkata)
+    from app.utils.timezone import ist_day_bounds_utc, now_utc
+    now = now_utc()
     session_filters = {}
     pageview_filters = {}
     event_filters = {}
     conversion_filters = {}
 
     if date_range != "all":
-        if date_range == "today":
-            start_date = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        elif date_range == "24h":
-            start_date = now - timedelta(hours=24)
-        elif date_range == "yesterday":
-            start_date = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
-            now = now.replace(hour=23, minute=59, second=59, microsecond=999) - timedelta(days=1)
-        elif date_range == "30d":
-            start_date = now - timedelta(days=30)
-        else: # Default 7d
+        start_date, end_date = ist_day_bounds_utc(date_range)
+        if start_date is None:
             start_date = now - timedelta(days=7)
-            
-        session_filters["start_time"] = {"$gte": start_date, "$lte": now}
-        pageview_filters["entered_at"] = {"$gte": start_date, "$lte": now}
-        event_filters["created_at"] = {"$gte": start_date, "$lte": now}
-        conversion_filters["created_at"] = {"$gte": start_date, "$lte": now}
+        if end_date is None:
+            end_date = now
+
+        session_filters["start_time"] = {"$gte": start_date, "$lte": end_date}
+        pageview_filters["entered_at"] = {"$gte": start_date, "$lte": end_date}
+        event_filters["created_at"] = {"$gte": start_date, "$lte": end_date}
+        conversion_filters["created_at"] = {"$gte": start_date, "$lte": end_date}
     else:
         start_date = datetime.min
         session_filters["start_time"] = {"$lte": now}
@@ -737,7 +732,7 @@ def get_visitor_intelligence_dashboard(
     _ensure_indexes(db)
 
     # 1. Live Counters
-    five_mins_ago = datetime.now() - timedelta(minutes=5)
+    five_mins_ago = now_utc() - timedelta(minutes=5)
     active_visitors = len(db["pageviews"].distinct("visitor_id", {"entered_at": {"$gte": five_mins_ago}}))
 
     # 2. Total Visitor Metrics

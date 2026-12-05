@@ -12,35 +12,59 @@ const FeaturedProducts = () => {
     const { toggleWishlist, isInWishlist } = useWishlist();
 
     useEffect(() => {
-        fetch(
-            `${API_BASE_URL}/products/?limit=32&sort_by=created_at&sort_order=-1`,
-        )
-            .then((r) => r.json())
-            .then((data) => {
-                const normalized = (Array.isArray(data) ? data : []).map(
-                    (p) => ({
-                        id: p._id || p.id,
-                        name: p.name,
-                        brand: p.brand || "Nari Pehnawa",
-                        price: p.price,
-                        originalPrice: p.original_price,
-                        discount: p.discount,
-                        image: p.image,
-                        images: p.images || [],
-                        onSale: p.on_sale,
-                        isNew: p.is_new,
-                        category: p.category,
-                        sizes: p.sizes || [],
-                        colors: p.colors || [],
-                        rating: p.rating || 0,
-                        review_count: p.review_count || 0,
-                        description: p.description || "",
-                    }),
-                );
-                setProducts(normalized);
-            })
-            .catch((e) => console.error("FeaturedProducts fetch error:", e))
-            .finally(() => setLoading(false));
+        let activeController = null;
+        const loadProducts = () => {
+            if (activeController) activeController.abort();
+            activeController = new AbortController();
+            const controller = activeController;
+            fetch(
+                `${API_BASE_URL}/products/?limit=32&sort_by=created_at&sort_order=-1`,
+                { signal: controller.signal }
+            )
+                .then((r) => r.json())
+                .then((data) => {
+                    const normalized = (Array.isArray(data) ? data : []).map(
+                        (p) => ({
+                            id: p._id || p.id,
+                            name: p.name,
+                            brand: p.brand || "Nari Pehnawa",
+                            price: p.price,
+                            originalPrice: p.original_price,
+                            discount: p.discount,
+                            image: p.image,
+                            images: p.images || [],
+                            onSale: p.on_sale,
+                            isNew: p.is_new,
+                            category: p.category,
+                            sizes: p.sizes || [],
+                            colors: p.colors || [],
+                            rating: p.rating || 0,
+                            review_count: p.review_count || 0,
+                            description: p.description || "",
+                            deal_type: p.deal_type || null,
+                            deal_text: p.deal_text || null,
+                            updated_at: p.updated_at || p.created_at || null,
+                        }),
+                    );
+                    setProducts(normalized);
+                })
+                .catch((e) => {
+                    if (e.name !== "AbortError") {
+                        console.error("FeaturedProducts fetch error:", e);
+                    }
+                })
+                .finally(() => {
+                    if (!controller.signal.aborted) setLoading(false);
+                });
+        };
+        loadProducts();
+        window.addEventListener("np_cache_invalidated", loadProducts);
+        window.addEventListener("np_deals_updated", loadProducts);
+        return () => {
+            window.removeEventListener("np_cache_invalidated", loadProducts);
+            window.removeEventListener("np_deals_updated", loadProducts);
+            if (activeController) activeController.abort();
+        };
     }, []);
 
     return (

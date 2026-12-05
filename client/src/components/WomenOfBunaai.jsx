@@ -14,87 +14,33 @@ const WomenOfNariPehnawa = () => {
   const [testimonials, setTestimonials] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const getFallbackTestimonials = () => [
-    {
-      id: "w-1",
-      customerName: "Pooja Roy",
-      image: "/product_1_sky_bloom.jpg",
-      rating: 5,
-      review: "Love this suit! 😍 It's very pretty and got so many compliments! 💕",
-      productName: "Sky Bloom – Blue Floral Printed Halter Neck Top",
-      link: "/category/halter-neck-top"
-    },
-    {
-      id: "w-2",
-      customerName: "Sneha Reddy",
-      image: "/product_2_olive_bloom.jpg",
-      rating: 5,
-      review: "I ordered this especially for Diwali, and it did not disappoint. Perfect ensemble! 😊",
-      productName: "Olive Bloom – Green Floral Printed Back-Tie Kurti",
-      link: "/category/sleeveless-kurtis"
-    },
-    {
-      id: "w-3",
-      customerName: "Ananya Iyer",
-      image: "/product_3_black_floral.jpg",
-      rating: 5,
-      review: "Thank you for the stunning dress, it's the perfect occasion outfit. 💖",
-      productName: "Black Floral Printed Sleeveless Kurti",
-      link: "/category/black-floral-kurtis"
-    },
-    {
-      id: "w-4",
-      customerName: "Divya Sen",
-      image: "/product_4_coral_pink.jpg",
-      rating: 5,
-      review: "Wore this to a friend's wedding, cannot explain how awesome it looked! 😊",
-      productName: "Coral Pink V-Neck Full Sleeve Kurti",
-      link: "/category/full-sleeve-v-neck"
-    },
-    {
-      id: "w-5",
-      customerName: "Kavya Sharma",
-      image: "/product_1_sky_bloom.jpg",
-      rating: 5,
-      review: "Vibrant colours, soft fabric — beautiful Nari Pehnawa collection! 😊",
-      productName: "Sky Bloom – Floral Printed Outfit",
-      link: "/category/halter-neck-top"
-    },
-    {
-      id: "w-6",
-      customerName: "Ritu Verma",
-      image: "/product_2_olive_bloom.jpg",
-      rating: 5,
-      review: "Exactly as shown in the pictures. The colour is so bright and fitting is top notch! 😊",
-      productName: "Olive Bloom – Festive Kurti",
-      link: "/category/sleeveless-kurtis"
-    }
-  ];
-
   useEffect(() => {
-    fetch(`${API_BASE_URL}/reviews/`)
-      .then((r) => r.json())
+    const controller = new AbortController();
+    fetch(`${API_BASE_URL}/reviews/`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : []))
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          const fallbacks = getFallbackTestimonials();
           const mapped = data.slice(0, 10).map((rev, idx) => ({
             id: rev._id || `rev-${idx}`,
-            customerName: rev.user_name || rev.user?.name || "Happy Customer",
-            image: rev.image ? resolveImageUrl(rev.image, fallbacks[idx % fallbacks.length].image) : fallbacks[idx % fallbacks.length].image,
+            customerName: rev.user_name || rev.user?.name || "Verified Customer",
+            image: rev.image ? resolveImageUrl(rev.image, "") : "",
             rating: rev.rating || 5,
-            review: rev.comment || "Loved the outfit quality!",
-            productName: rev.product_name || rev.product?.name || "Nari Pehnawa Kurti Set",
-            link: rev.product_id ? `/product/${rev.product_id}` : "/category/anarkali-kurtis"
+            review: rev.comment || "",
+            productName: rev.product_name || rev.product?.name || "",
+            link: rev.product_id ? `/product/${rev.product_id}` : "/products"
           }));
           setTestimonials(mapped);
         } else {
-          setTestimonials(getFallbackTestimonials());
+          setTestimonials([]);
         }
       })
       .catch(() => {
-        setTestimonials(getFallbackTestimonials());
+        if (!controller.signal.aborted) setTestimonials([]);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, []);
 
   const scroll = (direction) => {

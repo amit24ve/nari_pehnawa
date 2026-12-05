@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../context/AuthProvider";
 import { useNavigate } from "react-router-dom";
 import { resolveImageUrl, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
+import { formatIndianTime } from "../utils/dateTime";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -43,7 +44,7 @@ const AIChatbot = () => {
     id: "welcome",
     sender: "bot",
     text: `Hello! May I help you find something special today? 🙏\n\nI can help you explore handcrafted ethnic wear, find live mega sale discounts, check your **Reward Coins**, or track your orders anytime.`,
-    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    time: formatIndianTime(new Date()),
     suggestions: defaultSuggestions
   });
 
@@ -83,7 +84,7 @@ const AIChatbot = () => {
               id: "welcome",
               sender: "bot",
               text: `Hello ${user.name}! May I help you find something special today? 🙏\n\nExplore our latest festive arrivals, check live discounts, view your **Reward Coins balance**, or track your orders anytime.`,
-              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              time: formatIndianTime(new Date()),
               suggestions: defaultSuggestions
             }
           ];
@@ -248,7 +249,7 @@ const AIChatbot = () => {
           sender: "bot",
           text: replyObj.text,
           products: replyObj.products || [],
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          time: formatIndianTime(new Date()),
           suggestions: replyObj.suggestions || defaultSuggestions
         }
       ]);
@@ -262,7 +263,7 @@ const AIChatbot = () => {
         id: Date.now().toString(),
         sender: "user",
         text: sug.label,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        time: formatIndianTime(new Date())
       }
     ]);
 
@@ -320,7 +321,7 @@ const AIChatbot = () => {
         id: Date.now().toString(),
         sender: "user",
         text: userText,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        time: formatIndianTime(new Date())
       }
     ]);
     setInputValue("");
@@ -336,7 +337,7 @@ const AIChatbot = () => {
         sender: "bot",
         text: replyObj.text,
         products: replyObj.products || [],
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        time: formatIndianTime(new Date()),
         suggestions: replyObj.suggestions || defaultSuggestions
       }
     ]);

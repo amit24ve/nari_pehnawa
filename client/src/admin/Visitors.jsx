@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { formatIndianTime, formatIndianDateTime, getIndianDateInputValue } from '../utils/dateTime';
 import {
   Eye,
   Users,
@@ -630,7 +631,7 @@ const Visitors = () => {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.setAttribute('href', url);
-    a.setAttribute('download', `visitor_report_${Date.now()}.csv`);
+    a.setAttribute('download', `visitor_report_${getIndianDateInputValue()}.csv`);
     a.click();
   };
 
@@ -829,7 +830,7 @@ const Visitors = () => {
                 <div key={idx} className="text-[10px] p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
                   <div className="flex justify-between items-center text-slate-500 font-semibold">
                     <span className="font-mono font-bold text-[#0891b2]">{evt.visitor_id.substring(0, 10)}...</span>
-                    <span>{new Date(evt.timestamp).toLocaleTimeString()}</span>
+                    <span>{formatIndianTime(evt.timestamp)}</span>
                   </div>
                   <div className="text-slate-800 truncate font-semibold">
                     {evt.type === 'session_start' ? '🚀 Session Started' : `📄 Path: ${evt.path}`}
@@ -997,7 +998,7 @@ const Visitors = () => {
                   <tr key={j.session_id} className="hover:bg-slate-50 transition-colors">
                     <td className="py-4 px-4">
                       <div className="font-semibold text-slate-800 font-mono">{j.visitor_id.substring(0, 16)}...</div>
-                      <div className="text-[10px] text-slate-400 mt-0.5">Started: {new Date(j.start_time).toLocaleString()}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">Started: {formatIndianDateTime(j.start_time)}</div>
                     </td>
                     <td className="py-4 px-4">
                       <div className="text-slate-800 font-medium">{j.device?.browser || 'Chrome'}</div>
@@ -1112,8 +1113,8 @@ const Visitors = () => {
                   <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
                     <h4 className="font-bold text-slate-800 border-b border-slate-200 pb-1 flex items-center gap-1.5"><Clock className="w-4 h-4 text-[#0891b2]" /> Session Context</h4>
                     <p className="text-slate-600"><strong>Total Visits:</strong> {visitorDetails?.visitor?.total_visits || 1}</p>
-                    <p className="text-slate-600"><strong>First seen:</strong> {new Date(visitorDetails?.visitor?.first_seen).toLocaleString()}</p>
-                    <p className="text-slate-600"><strong>Last seen:</strong> {new Date(visitorDetails?.visitor?.last_seen).toLocaleString()}</p>
+                    <p className="text-slate-600"><strong>First seen:</strong> {formatIndianDateTime(visitorDetails?.visitor?.first_seen)}</p>
+                    <p className="text-slate-600"><strong>Last seen:</strong> {formatIndianDateTime(visitorDetails?.visitor?.last_seen)}</p>
                     <p className="text-slate-600"><strong>Membership:</strong> {visitorDetails?.visitor?.login_status}</p>
                   </div>
                 </div>
@@ -1181,7 +1182,7 @@ const Visitors = () => {
                         <div className="bg-slate-50 p-4 border border-slate-200 rounded-2xl text-xs space-y-1.5">
                           <div className="flex justify-between items-center text-slate-500 text-[10px] font-semibold">
                             <span>Page View Log</span>
-                            <span>{new Date(pv.entered_at).toLocaleString()}</span>
+                            <span>{formatIndianDateTime(pv.entered_at)}</span>
                           </div>
                           <p className="font-semibold text-slate-800 text-sm">{pv.title}</p>
                           <p className="font-mono text-slate-500">{pv.path}</p>
@@ -1200,7 +1201,7 @@ const Visitors = () => {
                         <div className="bg-slate-50 p-4 border border-slate-200 rounded-2xl text-xs space-y-1.5">
                           <div className="flex justify-between items-center text-slate-500 text-[10px] font-semibold">
                             <span>Custom Event Trigger</span>
-                            <span>{new Date(evt.created_at).toLocaleString()}</span>
+                            <span>{formatIndianDateTime(evt.created_at)}</span>
                           </div>
                           <p className="font-bold text-slate-850 capitalize">Action: {evt.event_type.replace('_', ' ')}</p>
                           <pre className="text-[10px] text-slate-600 bg-slate-100 p-2.5 rounded font-mono overflow-x-auto max-w-full">

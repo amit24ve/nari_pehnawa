@@ -8,6 +8,7 @@ import string
 from bson import ObjectId
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from app.utils.timezone import now_utc
 
 REWARD_COINS = 500
 HOLD_DAYS = 7
@@ -48,7 +49,7 @@ def claim(db, user_id, code):
     if not user or user.get("role", "customer") != "customer":
         raise ValueError("Customer account required")
     created = user.get("created_at")
-    if not isinstance(created, datetime) or datetime.utcnow() - created > timedelta(days=7):
+    if not isinstance(created, datetime) or now_utc() - created > timedelta(days=7):
         raise ValueError("Referral code can only be added within 7 days of signup")
     if db.orders.find_one({"user_id": user_id}, {"_id": 1}) or user.get("orders_count", 0):
         raise ValueError("Referral code must be added before your first order")
@@ -60,7 +61,7 @@ def claim(db, user_id, code):
             "referrer_user_id": str(referrer["_id"]),
             "referred_user_id": user_id,
             "status": "pending",
-            "created_at": datetime.utcnow(),
+            "created_at": now_utc(),
         })
     except DuplicateKeyError:
         raise ValueError("A referral is already linked to this account")
@@ -91,7 +92,7 @@ def _delivery_date(db, order):
 
 
 def settle_one(db, referral, now=None):
-    now = now or datetime.utcnow()
+    now = now or now_utc()
     first = db.orders.find_one(
         {"user_id": referral["referred_user_id"]},
         sort=[("created_at", 1), ("_id", 1)],
@@ -171,10 +172,10 @@ def reverse_for_order(db, order_id):
                 "order_id": str(order_id), "type": "referral_reversal", "coins": -REWARD_COINS,
                 "rupee_value": -50, "balance_after": balance_user.get("coins_balance", 0),
                 "description": "Referral reward reversed: first order returned or cancelled",
-                "created_at": datetime.utcnow(),
+                "created_at": now_utc(),
             }, session=session)
             db.referrals.update_one({"_id": referral["_id"], "status": "credited"}, {
-                "$set": {"status": "reversed", "reversed_at": datetime.utcnow()}
+                "$set": {"status": "reversed", "reversed_at": now_utc()}
             }, session=session)
     return True
 

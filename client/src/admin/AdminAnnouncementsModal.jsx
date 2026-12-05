@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { formatIndianDateTime, getIndianDateInputValue } from "../utils/dateTime";
 import {
   Sparkles,
   Plus,
@@ -700,7 +701,7 @@ const AdminAnnouncementsModal = () => {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `nari_coupons_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `nari_coupons_${getIndianDateInputValue()}.csv`;
     a.click();
   };
 
@@ -1537,7 +1538,7 @@ const AdminAnnouncementsModal = () => {
                       </div>
                     </div>
                     <p className="text-[10px] text-slate-500 font-medium">
-                      Schedules are in Indian Standard Time (IST). Active now: {formatToReadableIST(new Date())}
+                      Schedules are in Indian Standard Time (IST). Active now: {formatIndianDateTime(new Date())}
                     </p>
                   </div>
 

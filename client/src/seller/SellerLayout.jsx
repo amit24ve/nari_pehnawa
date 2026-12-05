@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Link, NavLink, Outlet, useNavigate, Navigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useNavigate, useLocation, Navigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Package,
@@ -24,6 +24,7 @@ import {
   Headphones,
 } from "lucide-react";
 import { useSellerAuth } from "./SellerAuthContext";
+import { useAuth } from "../context/AuthProvider";
 import logoImg from "../assets/logo.png";
 
 const NavItem = ({ to, children, icon: Icon, onClick, exact }) => (
@@ -46,6 +47,8 @@ const NavItem = ({ to, children, icon: Icon, onClick, exact }) => (
 
 const SellerLayout = () => {
   const { seller, logout, isAuthenticated, loading } = useSellerAuth();
+  const { openLoginModal, authStatus } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const profileMenuRef = useRef(null);
@@ -61,6 +64,17 @@ const SellerLayout = () => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (!loading && !isAuthenticated && authStatus !== "logging_out") {
+      openLoginModal(
+        "Please log in with your Seller account to access the Seller Dashboard.",
+        null,
+        "login",
+        location.pathname + location.search
+      );
+    }
+  }, [loading, isAuthenticated, authStatus, openLoginModal, location.pathname, location.search]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -73,7 +87,7 @@ const SellerLayout = () => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/?login=seller" replace />;
+    return <Navigate to="/" replace />;
   }
 
   const kycStatus = seller?.kyc_status || "pending";
@@ -114,18 +128,10 @@ const SellerLayout = () => {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     try {
-      logout();
+      await logout();
     } catch (_) {}
-    try {
-      localStorage.removeItem("neel_admin_user");
-      localStorage.removeItem("neel_token");
-      localStorage.removeItem("token");
-      localStorage.removeItem("np_seller_token");
-      localStorage.removeItem("np_seller_user");
-    } catch (_) {}
-    window.location.href = "/";
   };
 
   const navLinks = [

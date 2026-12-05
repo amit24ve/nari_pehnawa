@@ -1,7 +1,13 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 
 const AuthContext = createContext(null);
+
+const isProtectedPath = (pathname = "") =>
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/seller") ||
+    pathname.startsWith("/vendor") ||
+    pathname.startsWith("/user");
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
@@ -50,6 +56,12 @@ export const AuthProvider = ({ children }) => {
     const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
     const [loginNotice, setLoginNotice] = useState("");
     const [loginModalMode, setLoginModalMode] = useState("login"); // "login" | "signup" | "forgot"
+    const [redirectAfterLogin, setRedirectAfterLogin] = useState(null);
+    const [authStatus, setAuthStatus] = useState(() => {
+        const token = localStorage.getItem("neel_token") || localStorage.getItem("token") || localStorage.getItem("np_seller_token");
+        return token ? "authenticated" : "unauthenticated";
+    });
+    const logoutInProgressRef = useRef(false);
     const [pendingCheckout, setPendingCheckoutState] = useState(() => {
         try {
             const saved = localStorage.getItem("np_pending_checkout");
@@ -74,18 +86,25 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem("np_pending_checkout");
     };
 
-    const openLoginModal = (notice = "", pendingIntent = null, initialMode = "login") => {
+    const openLoginModal = useCallback((notice = "", pendingIntent = null, initialMode = "login", redirectPath = null) => {
         if (notice) setLoginNotice(notice);
         if (pendingIntent) setPendingCheckout(pendingIntent);
+        if (redirectPath) setRedirectAfterLogin(redirectPath);
         setLoginModalMode(initialMode);
         setIsLoginModalOpen(true);
-    };
+        setAuthStatus((prev) => (prev === "session_expired" ? "session_expired" : "login_modal_open"));
+    }, []);
 
-    const closeLoginModal = () => {
+    const closeLoginModal = useCallback(() => {
         setIsLoginModalOpen(false);
         setLoginNotice("");
         setLoginModalMode("login");
-    };
+        setRedirectAfterLogin(null);
+        setAuthStatus((prev) => {
+            const hasToken = Boolean(localStorage.getItem("neel_token") || localStorage.getItem("token") || localStorage.getItem("np_seller_token"));
+            return hasToken ? "authenticated" : "unauthenticated";
+        });
+    }, []);
 
     useEffect(() => {
         try {
@@ -117,22 +136,12 @@ export const AuthProvider = ({ children }) => {
                 headers: { Authorization: `Bearer ${token}` }
             }).then(res => {
                 if (res.status === 401) {
-                    console.warn("Session revoked by backend (password changed). Clearing auth.");
-                    localStorage.removeItem("neel_admin_user");
-                    localStorage.removeItem("neel_user");
-                    localStorage.removeItem("user");
-                    localStorage.removeItem("neel_token");
-                    localStorage.removeItem("token");
-                    localStorage.removeItem("np_seller_token");
-                    localStorage.removeItem("np_seller_user");
-                    setUser(null);
-
-                    const pathname = window.location.pathname;
-                    if (pathname.startsWith("/admin") || pathname.startsWith("/seller") || pathname.startsWith("/user")) {
-                        window.location.href = "/?login=true&msg=password_changed";
-                    } else {
-                        openLoginModal("🔒 Your password has been changed. Please log in with your new password to continue.");
-                    }
+                    console.warn("Session expired or revoked by backend. Clearing auth.");
+                    window.dispatchEvent(
+                        new CustomEvent("np_session_expired", {
+                            detail: { message: "Your session has expired. Please log in again." },
+                        })
+                    );
                 } else if (res.ok) {
                     res.json().then(resData => {
                         const profile = resData.user || resData;
@@ -618,32 +627,29 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const clearAllAuthAndStorageData = () => {
+    const clearAllAuthAndStorageData = useCallback(() => {
         try {
-            // 1. Wipe all known auth and user session keys from localStorage
-            const keysToRemove = [
+            // 1. Remove all authentication, user, role, and dashboard keys (preserve guest cart & cookie consent)
+            const authKeys = [
+                "neel_token",
+                "token",
+                "adminToken",
                 "neel_admin_user",
                 "neel_user",
                 "user",
-                "neel_token",
-                "token",
                 "np_seller_token",
                 "np_seller_user",
-                "seller_token",
-                "seller_user",
+                "np_google_auth_token",
                 "np_pending_checkout",
-                "cart",
-                "neel_cart",
-                "cart_items"
+                "np_refresh_token",
+                "seller_prod_view_mode",
             ];
-            keysToRemove.forEach((key) => {
-                try { localStorage.removeItem(key); } catch (_) {}
+            authKeys.forEach((k) => {
+                try { localStorage.removeItem(k); } catch (_) {}
             });
-
-            // 2. Clear sessionStorage
             try { sessionStorage.clear(); } catch (_) {}
 
-            // 3. Clear all browser cookies
+            // 2. Clear browser cookies
             try {
                 const cookies = document.cookie.split(";");
                 for (let i = 0; i < cookies.length; i++) {
@@ -657,7 +663,7 @@ export const AuthProvider = ({ children }) => {
                 }
             } catch (_) {}
 
-            // 4. Purge Browser Cache Storage if available
+            // 3. Purge Browser Cache Storage if available
             try {
                 if (typeof window !== "undefined" && "caches" in window) {
                     window.caches.keys().then((names) => {
@@ -668,29 +674,79 @@ export const AuthProvider = ({ children }) => {
         } catch (err) {
             console.warn("Storage purge warning:", err);
         }
-    };
+    }, []);
 
-    const logout = async () => {
-        const API_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
-        const token = localStorage.getItem("neel_token") || localStorage.getItem("token") || localStorage.getItem("np_seller_token");
-
-        // 1. Immediately wipe all local caches, storage, tokens and cookies synchronously (ONE click, zero delay)
-        clearAllAuthAndStorageData();
-        clearPendingCheckout();
-        setUser(null);
-
-        // 2. Dispatch storage and logout events so all open tabs and components update immediately
+    const handleSessionExpired = useCallback((notice = "Your session has expired. Please log in again.") => {
+        if (logoutInProgressRef.current) return;
+        logoutInProgressRef.current = true;
         try {
-            window.dispatchEvent(new Event("storage"));
-            window.dispatchEvent(new CustomEvent("np_user_logout"));
-        } catch (_) {}
+            clearAllAuthAndStorageData();
+            clearPendingCheckout();
+            setUser(null);
+            setAuthStatus("session_expired");
+            try {
+                window.dispatchEvent(new Event("storage"));
+                window.dispatchEvent(new CustomEvent("np_user_logout"));
+            } catch (_) {}
 
-        // 3. Fire-and-forget backend notification with strict 800ms abort controller so it never blocks or delays
+            if (isProtectedPath(window.location.pathname)) {
+                navigate("/", { replace: true });
+            }
+            openLoginModal(notice, null, "login");
+        } finally {
+            setTimeout(() => {
+                logoutInProgressRef.current = false;
+            }, 300);
+        }
+    }, [clearAllAuthAndStorageData, navigate, openLoginModal]);
+
+    useEffect(() => {
+        const onSessionExpired = (e) => {
+            handleSessionExpired(e?.detail?.message || "Your session has expired. Please log in again.");
+        };
+        const onStorageChange = (e) => {
+            if (!e.key || e.key === "neel_token" || e.key === "np_seller_token" || e.key === "token") {
+                const stillHasToken = Boolean(
+                    localStorage.getItem("neel_token") ||
+                    localStorage.getItem("token") ||
+                    localStorage.getItem("np_seller_token")
+                );
+                if (!stillHasToken && !logoutInProgressRef.current) {
+                    setUser(null);
+                    setAuthStatus("unauthenticated");
+                    if (isProtectedPath(window.location.pathname)) {
+                        navigate("/", { replace: true });
+                    }
+                    closeLoginModal();
+                }
+            }
+        };
+        window.addEventListener("np_session_expired", onSessionExpired);
+        window.addEventListener("storage", onStorageChange);
+        return () => {
+            window.removeEventListener("np_session_expired", onSessionExpired);
+            window.removeEventListener("storage", onStorageChange);
+        };
+    }, [handleSessionExpired, navigate, openLoginModal]);
+
+    const logout = async (options = {}) => {
+        if (logoutInProgressRef.current) return;
+        logoutInProgressRef.current = true;
+        setAuthStatus("logging_out");
+
+        const API_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
+        const token =
+            localStorage.getItem("neel_token") ||
+            localStorage.getItem("token") ||
+            localStorage.getItem("np_seller_token") ||
+            localStorage.getItem("adminToken");
+
+        // 1. Invalidate server-side session first (bounded 1500ms timeout so UI stays snappy)
         if (token) {
             try {
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 800);
-                fetch(`${API_URL}/auth/logout`, {
+                const timeoutId = setTimeout(() => controller.abort(), 1500);
+                await fetch(`${API_URL}/auth/logout`, {
                     method: "POST",
                     headers: {
                         Authorization: `Bearer ${token}`,
@@ -701,17 +757,44 @@ export const AuthProvider = ({ children }) => {
             } catch (_) {}
         }
 
-        // 4. Instant hard reload to root without caching
-        window.location.replace("/");
+        // 2. Wipe all local auth credentials, sensitive cached data, and cookies
+        clearAllAuthAndStorageData();
+        clearPendingCheckout();
+        setUser(null);
+        setRedirectAfterLogin(null);
+
+        // 3. Notify all tabs and SellerAuthContext
+        try {
+            window.dispatchEvent(new Event("storage"));
+            window.dispatchEvent(new CustomEvent("np_user_logout"));
+        } catch (_) {}
+
+        // 4. Close any open Login Modal, and if on a protected route, navigate to safe public home route;
+        //    otherwise remain on the current public website page without opening the Login Modal.
+        closeLoginModal();
+        if (isProtectedPath(window.location.pathname)) {
+            navigate("/", { replace: true });
+        }
+
+        // 5. Keep Login Modal closed and remain unauthenticated until user clicks Login
+        setTimeout(() => {
+            closeLoginModal();
+            setAuthStatus("unauthenticated");
+            logoutInProgressRef.current = false;
+        }, 0);
     };
 
     return (
         <AuthContext.Provider
             value={{
                 user,
+                authStatus,
+                setAuthStatus,
                 isLoginModalOpen,
                 loginNotice,
                 loginModalMode,
+                redirectAfterLogin,
+                setRedirectAfterLogin,
                 pendingCheckout,
                 setPendingCheckout,
                 clearPendingCheckout,
@@ -723,6 +806,7 @@ export const AuthProvider = ({ children }) => {
                 resendPhoneOtp,
                 verifyPhoneOtp,
                 logout,
+                handleSessionExpired,
                 updateUserProfile,
             }}
         >

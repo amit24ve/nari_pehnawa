@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { formatIndianDate } from "../utils/dateTime";
 import {
     X,
     Plus,
@@ -48,8 +49,7 @@ import shippingApi from "../services/shippingApi";
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
 const DEFAULT_WAREHOUSES = [
-    { id: 1, pickup_location: "Home", city: "Sultanpur", state: "Uttar Pradesh", pin_code: "228151", is_primary_location: true },
-    { id: 2, pickup_location: "home-1", city: "Allahabad", state: "Uttar Pradesh", pin_code: "211006", is_primary_location: false }
+    { id: 1, pickup_location: "Home", city: "Sultanpur", state: "Uttar Pradesh", pin_code: "228151", is_primary_location: true }
 ];
 
 const PRESET_DEPARTMENTS = [
@@ -94,12 +94,21 @@ const Products = () => {
         buy_qty: 1,
         get_free_qty: 1,
         deal_text: "BUY 1 GET 1 FREE (BOGO)",
+        offer_description: "",
+        regular_price: "",
         sale_price: "",
         original_price: "",
-        sale_title: "Mega Festive Sale"
+        sale_title: "Mega Festive Sale",
+        applicable_product_ids: [],
+        start_date: "",
+        end_date: "",
+        offer_status: "active",
+        offer_visibility: true,
     });
     const [savingDeal, setSavingDeal] = useState(false);
+    const [togglingDealId, setTogglingDealId] = useState(null);
     const [dealSuccessMsg, setDealSuccessMsg] = useState("");
+    const [dealToast, setDealToast] = useState(null);
     const [filterOnlyDeals, setFilterOnlyDeals] = useState(false);
 
     // Pagination state
@@ -564,19 +573,84 @@ const Products = () => {
         });
     };
 
+    const showDealToast = (text, type = "success") => {
+        setDealToast({ text, type });
+        setTimeout(() => {
+            setDealToast((prev) => (prev && prev.text === text ? null : prev));
+        }, 3500);
+    };
+
+    const handleImmediateDeactivateDeal = async (p) => {
+        const prodId = String(p.id || p._id || "");
+        if (!prodId || togglingDealId === prodId) return;
+        setTogglingDealId(prodId);
+        try {
+            const token = getAuthToken();
+            const res = await fetch(`${API_BASE_URL}/products/deals/bogo/toggle`, {
+                method: "POST",
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    action: "deactivate",
+                    product_ids: [prodId],
+                }),
+            });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.detail || "Failed to deactivate deal");
+            }
+            setProducts((prev) =>
+                prev.map((item) =>
+                    String(item.id || item._id) === prodId
+                        ? {
+                              ...item,
+                              deal_type: null,
+                              deal_text: null,
+                              sale_title: null,
+                              mega_sale_price: null,
+                              buy_qty: null,
+                              get_free_qty: null,
+                              offer_description: null,
+                              bogo_start_date: null,
+                              bogo_end_date: null,
+                              offer_visibility: false,
+                          }
+                        : item
+                )
+            );
+            window.dispatchEvent(new Event("np_announcements_updated"));
+            window.dispatchEvent(new Event("np_deals_updated"));
+            showDealToast(`Deal deactivated for "${p.title || p.name}".`);
+        } catch (err) {
+            console.error("Immediate deal deactivation error:", err);
+            showDealToast(err.message || "Failed to deactivate deal", "error");
+        } finally {
+            setTogglingDealId(null);
+        }
+    };
+
     const handleOpenDealModal = (p) => {
         setDealModalProduct(p);
         setDealSuccessMsg("");
+        const prodId = String(p.id || p._id || "");
         const curDealType = p.deal_type || (p.deal_text ? "custom" : "bogo");
         setDealModalForm({
-            deal_type: curDealType,
+            deal_type: curDealType === "none" ? "bogo" : curDealType,
             buy_qty: p.buy_qty || (curDealType === "buy2get1" ? 2 : (curDealType === "buy5get1" ? 5 : 1)),
             get_free_qty: p.get_free_qty || 1,
             deal_text: p.deal_text || "BUY 1 GET 1 FREE (BOGO)",
+            offer_description: p.offer_description || "",
             regular_price: p.price ?? "",
             sale_price: p.mega_sale_price || p.price || "",
             original_price: p.original_price || (Math.round((Number(p.price) || 0) * 1.5)),
-            sale_title: p.sale_title || "Mega Festive Sale"
+            sale_title: p.sale_title || "Mega Festive Sale",
+            applicable_product_ids: prodId ? [prodId] : [],
+            start_date: p.bogo_start_date || "",
+            end_date: p.bogo_end_date || "",
+            offer_status: "active",
+            offer_visibility: p.offer_visibility !== false,
         });
     };
 
@@ -640,29 +714,81 @@ const Products = () => {
                 if (!res.ok) throw new Error("Failed to duplicate product listing");
                 setDealSuccessMsg("Duplicated as new Mega Sale / BOGO listing successfully!");
             } else {
-                // Update existing product: PRESERVE regular single-piece price, save deal offer separately
-                const updatePayload = {
-                    ...dealModalProduct,
-                    price: regPrice, // Regular catalog price preserved!
-                    mega_sale_price: isNone ? null : salePrice, // Mega sale offer price stored separately
-                    original_price: newOrigPrice,
-                    on_sale: !isNone,
-                    offer_type: isNone ? "none" : "megasale",
-                    deal_type: isNone ? null : dealModalForm.deal_type,
-                    deal_text: isNone ? null : dealModalForm.deal_text,
-                    buy_qty: isNone ? null : dealModalForm.buy_qty,
-                    get_free_qty: isNone ? null : dealModalForm.get_free_qty,
-                    sale_title: isNone ? null : dealModalForm.sale_title,
-                };
+                const prodId = String(dealModalProduct.id || dealModalProduct._id);
+                const selectedIds = Array.from(
+                    new Set(
+                        (dealModalForm.applicable_product_ids && dealModalForm.applicable_product_ids.length > 0
+                            ? dealModalForm.applicable_product_ids
+                            : [prodId]
+                        ).map(String)
+                    )
+                );
 
-                const prodId = dealModalProduct.id || dealModalProduct._id;
-                const res = await fetch(`${API_BASE_URL}/products/${prodId}`, {
-                    method: "PUT",
-                    headers,
-                    body: JSON.stringify(updatePayload)
-                });
-                if (!res.ok) throw new Error("Failed to update product offer");
-                setDealSuccessMsg(`Regular price kept at ₹${regPrice.toLocaleString()}! Mega Sale price set to ₹${salePrice.toLocaleString()}`);
+                const shouldDeactivate = isNone || dealModalForm.offer_status === "inactive";
+                if (shouldDeactivate) {
+                    const toggleRes = await fetch(`${API_BASE_URL}/products/deals/bogo/toggle`, {
+                        method: "POST",
+                        headers,
+                        body: JSON.stringify({
+                            action: "deactivate",
+                            product_ids: selectedIds,
+                        }),
+                    });
+                    if (!toggleRes.ok) throw new Error("Failed to deactivate deal");
+                    setDealSuccessMsg("Deal deactivated across selected products.");
+                    showDealToast("Deal deactivated successfully.");
+                } else {
+                    // 1. Save price/title/custom deal_type on the primary product
+                    const updatePayload = {
+                        price: regPrice,
+                        mega_sale_price: salePrice,
+                        original_price: newOrigPrice,
+                        on_sale: true,
+                        offer_type: "megasale",
+                        deal_type: dealModalForm.deal_type,
+                        deal_text: dealModalForm.deal_text,
+                        buy_qty: Math.max(1, Number(dealModalForm.buy_qty) || 1),
+                        get_free_qty: Math.max(1, Number(dealModalForm.get_free_qty) || 1),
+                        sale_title: dealModalForm.sale_title,
+                        offer_description: dealModalForm.offer_description || null,
+                        bogo_start_date: dealModalForm.start_date || null,
+                        bogo_end_date: dealModalForm.end_date || null,
+                        offer_visibility: dealModalForm.offer_visibility !== false,
+                    };
+                    const res = await fetch(`${API_BASE_URL}/products/${prodId}`, {
+                        method: "PUT",
+                        headers,
+                        body: JSON.stringify(updatePayload)
+                    });
+                    if (!res.ok) throw new Error("Failed to update product offer");
+
+                    // 2. If BOGO deal or multiple products selected, sync via /products/deals/bogo/toggle
+                    if (dealModalForm.deal_type === "bogo" || selectedIds.length > 1) {
+                        const toggleRes = await fetch(`${API_BASE_URL}/products/deals/bogo/toggle`, {
+                            method: "POST",
+                            headers,
+                            body: JSON.stringify({
+                                action: "activate",
+                                product_ids: selectedIds,
+                                deal_title: dealModalForm.deal_text || dealModalForm.sale_title || "BUY 1 GET 1 FREE (BOGO)",
+                                offer_description: dealModalForm.offer_description || null,
+                                buy_qty: Math.max(1, Number(dealModalForm.buy_qty) || 1),
+                                get_free_qty: Math.max(1, Number(dealModalForm.get_free_qty) || 1),
+                                mega_sale_price: salePrice,
+                                start_date: dealModalForm.start_date || null,
+                                end_date: dealModalForm.end_date || null,
+                                offer_visibility: dealModalForm.offer_visibility !== false,
+                            }),
+                        });
+                        if (!toggleRes.ok) {
+                            const errBody = await toggleRes.json().catch(() => ({}));
+                            throw new Error(errBody.detail || "Failed to activate deal on selected products");
+                        }
+                    }
+
+                    setDealSuccessMsg(`Deal activated on ${selectedIds.length} product(s)! Regular price kept at ₹${regPrice.toLocaleString()}.`);
+                    showDealToast(`BOGO deal activated for ${selectedIds.length} product(s)!`);
+                }
             }
 
             await fetchProducts();
@@ -1598,7 +1724,7 @@ const Products = () => {
 
     const handlePrintFullCatalog = () => {
         const printWindow = window.open('', '_blank');
-        const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        const todayStr = formatIndianDate(new Date());
         
         const rowsHtml = products.map((p, idx) => {
             const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=80x80&data=${encodeURIComponent('https://naripehnawa.com/product/' + p.id)}`;
@@ -2148,17 +2274,26 @@ const Products = () => {
                                             {/* 7. Actions */}
                                             <td className="py-3.5 px-6 text-right whitespace-nowrap">
                                                 <div className="flex items-center justify-end gap-2">
-                                                    <button
-                                                        onClick={() => handleOpenDealModal(p)}
-                                                        className={`p-2 rounded-xl transition cursor-pointer shadow-2xs flex items-center gap-1 font-bold text-xs ${
-                                                            p.deal_text
-                                                                ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 ring-1 ring-amber-300"
-                                                                : "bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-300"
-                                                        }`}
-                                                        title={p.deal_text ? `Active Deal: ${p.deal_text} (Click to manage deal / duplicate)` : "Set Mega Sale / BOGO Deal & Price"}
-                                                    >
-                                                        <Zap className={`w-4 h-4 ${p.deal_text ? "fill-amber-500 text-amber-700" : "text-amber-600"}`} />
-                                                    </button>
+                                                    {(() => {
+                                                        const pid = String(p.id || p._id || "");
+                                                        const isDealActive = Boolean(p.deal_type === "bogo" || p.deal_text);
+                                                        const isToggling = togglingDealId === pid;
+                                                        return (
+                                                            <button
+                                                                onClick={() => isDealActive ? handleImmediateDeactivateDeal(p) : handleOpenDealModal(p)}
+                                                                disabled={isToggling}
+                                                                className={`px-2.5 py-1.5 rounded-xl transition cursor-pointer shadow-2xs flex items-center gap-1.5 font-bold text-[11px] disabled:opacity-60 ${
+                                                                    isDealActive
+                                                                        ? "bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-400 ring-1 ring-amber-300"
+                                                                        : "bg-white hover:bg-amber-50 text-slate-600 hover:text-amber-800 border border-slate-300"
+                                                                }`}
+                                                                title={isDealActive ? `Active Deal: ${p.deal_text || "BOGO"} — Click to immediately deactivate` : "Inactive Deal — Click to configure & activate BOGO deal"}
+                                                            >
+                                                                <Zap className={`w-3.5 h-3.5 ${isDealActive ? "fill-amber-500 text-amber-700" : "text-slate-400"}`} />
+                                                                <span className="hidden xl:inline">{isToggling ? "Updating..." : isDealActive ? "Active Deal" : "Inactive Deal"}</span>
+                                                            </button>
+                                                        );
+                                                    })()}
                                                     <button
                                                         onClick={() => setSharingProduct(p)}
                                                         className="p-2 bg-white hover:bg-slate-100 text-slate-600 border border-slate-300 rounded-xl transition cursor-pointer shadow-2xs"
@@ -4751,6 +4886,18 @@ const Products = () => {
                     </div>
                 </div>
             )}
+            {dealToast && (
+                <div
+                    className={`fixed bottom-5 right-5 z-[60] px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+                        dealToast.type === "error"
+                            ? "bg-red-50 border-red-300 text-red-800"
+                            : "bg-emerald-50 border-emerald-300 text-emerald-900"
+                    }`}
+                >
+                    <Zap className="w-4 h-4 shrink-0" />
+                    <span>{dealToast.text}</span>
+                </div>
+            )}
             {/* ── QUICK MEGA SALE & BOGO MANAGER MODAL ── */}
             {dealModalProduct && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
@@ -4922,6 +5069,118 @@ const Products = () => {
                                             placeholder="e.g. Mega Festive Sale"
                                         />
                                     </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Offer Description
+                                        </label>
+                                        <textarea
+                                            rows={2}
+                                            value={dealModalForm.offer_description}
+                                            onChange={(e) => setDealModalForm(prev => ({ ...prev, offer_description: e.target.value }))}
+                                            className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500 focus:bg-white"
+                                            placeholder="e.g. Buy 1 Kurta Set and get 1 of equal or lesser value free!"
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Buy Quantity</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={dealModalForm.buy_qty}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, buy_qty: Math.max(1, Number(e.target.value) || 1) }))}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Free Quantity</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                value={dealModalForm.get_free_qty}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, get_free_qty: Math.max(1, Number(e.target.value) || 1) }))}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2.5">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">Start Date</label>
+                                            <input
+                                                type="date"
+                                                value={dealModalForm.start_date}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, start_date: e.target.value }))}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">End Date (Auto-Expires)</label>
+                                            <input
+                                                type="date"
+                                                value={dealModalForm.end_date}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, end_date: e.target.value }))}
+                                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-2.5 items-center bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-700 mb-1">Offer Status</label>
+                                            <select
+                                                value={dealModalForm.offer_status}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, offer_status: e.target.value }))}
+                                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900"
+                                            >
+                                                <option value="active">Active</option>
+                                                <option value="inactive">Inactive</option>
+                                            </select>
+                                        </div>
+                                        <label className="flex items-center gap-2 cursor-pointer pt-4">
+                                            <input
+                                                type="checkbox"
+                                                checked={dealModalForm.offer_visibility !== false}
+                                                onChange={(e) => setDealModalForm(prev => ({ ...prev, offer_visibility: e.target.checked }))}
+                                                className="rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+                                            />
+                                            <span className="text-xs font-bold text-slate-700">Visible on Storefront</span>
+                                        </label>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Applicable Products ({(dealModalForm.applicable_product_ids || []).length} selected)
+                                        </label>
+                                        <div className="max-h-32 overflow-y-auto border border-slate-200 rounded-xl p-2 bg-slate-50 space-y-1">
+                                            {products.slice(0, 60).map((item) => {
+                                                const itemId = String(item.id || item._id);
+                                                const checked = (dealModalForm.applicable_product_ids || []).includes(itemId);
+                                                return (
+                                                    <label key={itemId} className="flex items-center gap-2 text-xs text-slate-700 hover:bg-white px-2 py-1 rounded-lg cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            onChange={(e) => {
+                                                                setDealModalForm((prev) => {
+                                                                    const cur = prev.applicable_product_ids || [];
+                                                                    const next = e.target.checked
+                                                                        ? Array.from(new Set([...cur, itemId]))
+                                                                        : cur.filter((x) => x !== itemId);
+                                                                    return { ...prev, applicable_product_ids: next };
+                                                                });
+                                                            }}
+                                                            className="rounded border-slate-300 text-amber-600"
+                                                        />
+                                                        <span className="truncate flex-1">{item.title || item.name}</span>
+                                                        <span className="text-[10px] font-mono text-slate-400">₹{item.price}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
                                 </>
                             )}
                         </div>
@@ -4936,7 +5195,7 @@ const Products = () => {
                                     className="py-3 px-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-extrabold rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer active:scale-95"
                                 >
                                     <Zap className="w-4 h-4 fill-slate-950 text-slate-950" />
-                                    <span>{savingDeal ? "Saving..." : "Apply to This Product"}</span>
+                                    <span>{savingDeal ? "Saving..." : (dealModalForm.offer_status === "inactive" || dealModalForm.deal_type === "none" ? "Deactivate Deal" : "Activate Deal")}</span>
                                 </button>
 
                                 <button
@@ -5398,7 +5657,7 @@ const Products = () => {
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-gray-200 pb-3 gap-2">
                                 <div>
                                     <h1 className="text-lg sm:text-xl font-black text-red-950 tracking-tight">NARI PEHNAWA — CATALOG & INVENTORY REPORT</h1>
-                                    <p className="text-xs text-gray-500">Generated on {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                                    <p className="text-xs text-gray-500">Generated on {formatIndianDate(new Date())}</p>
                                 </div>
                             </div>
 

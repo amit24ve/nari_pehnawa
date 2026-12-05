@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDate } from "../utils/dateTime";
 import { Link } from "react-router-dom";
 import {
   Building2,
@@ -1231,7 +1232,7 @@ const SellerProfile = () => {
                       {cr.request_code}
                     </td>
                     <td className="py-2.5 px-3 text-slate-500">
-                      {cr.created_at ? new Date(cr.created_at).toLocaleDateString() : "—"}
+                      {cr.created_at ? formatIndianDate(cr.created_at, "—") : "—"}
                     </td>
                     <td className="py-2.5 px-3 capitalize font-medium text-slate-700">
                       {cr.category}

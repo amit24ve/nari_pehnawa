@@ -32,7 +32,7 @@ export default function SupportPages() {
   // Custom descriptions based on the active tab
   let pageDesc = "Nari Pehnawa Support page. Find customer care contacts, FAQs, and help center details.";
   if (activeTab === "refund-policy") {
-    pageDesc = "Read Nari Pehnawa's 15-day refund and return policy. Learn how to initiate easy product returns and refunds.";
+    pageDesc = "Read Nari Pehnawa's 7-day refund and return policy. Learn how to initiate easy product returns and refunds.";
   } else if (activeTab === "about-us") {
     pageDesc = "Learn about Nari Pehnawa, our vision to bring authentic Indian ethnic wear with Traditional Ka Tadka, and our Sultanpur origins.";
   } else if (activeTab === "contact-us") {
@@ -210,7 +210,7 @@ export default function SupportPages() {
                   <div>
                     <h4 className="font-bold text-gray-900 font-serif mb-1">Our Location</h4>
                     <p className="text-sm text-gray-600 leading-relaxed font-medium">
-                      Nari Pehnawa,<br />Sultanpur, Uttar Pradesh, India, 228151
+                      Nari Pehnawa,<br />Station Road, Kurebhar,<br />Sultanpur, Uttar Pradesh, India, 228151
                     </p>
                   </div>
                 </div>
@@ -220,11 +220,14 @@ export default function SupportPages() {
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-gray-900 font-serif mb-1">Support Email</h4>
-                    <a href="mailto:support@naripehnawa.com" className="text-sm text-[#E95E82] hover:underline font-medium">
+                    <h4 className="font-bold text-gray-900 font-serif mb-1">Support Email &amp; Phone</h4>
+                    <a href="mailto:support@naripehnawa.com" className="text-sm text-[#E95E82] hover:underline font-medium block">
                       support@naripehnawa.com
                     </a>
-                    <p className="text-xs text-gray-400 mt-1">We respond to most emails within 24 business hours.</p>
+                    <a href="tel:+919807429743" className="text-sm text-gray-800 hover:underline font-semibold block mt-1">
+                      +91 98074 29743
+                    </a>
+                    <p className="text-xs text-gray-400 mt-1">We respond to most inquiries within 24 business hours.</p>
                   </div>
                 </div>
 
@@ -291,9 +294,9 @@ export default function SupportPages() {
               <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm space-y-4">
                 <h3 className="text-base font-bold text-gray-900 font-serif">Shipping Rates</h3>
                 <ul className="list-disc pl-5 space-y-2">
-                  <li><strong>First Order:</strong> Complimentary delivery is automatically applied to your very first order, regardless of the cart total!</li>
-                  <li><strong>Subsequent Orders (Above ₹999):</strong> Complimentary express delivery across India.</li>
-                  <li><strong>Subsequent Orders (Below ₹999):</strong> Flat delivery fee of ₹99 is applicable.</li>
+                  <li><strong>Registered New Customers:</strong> Complimentary delivery on your first 3 orders.</li>
+                  <li><strong>Orders ₹799 and Above:</strong> Complimentary express delivery across India.</li>
+                  <li><strong>Orders Below ₹799:</strong> Flat standard delivery fee of ₹99 is applicable.</li>
                 </ul>
               </div>
 

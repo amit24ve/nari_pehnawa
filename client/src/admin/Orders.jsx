@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDate, formatIndianDateTime, getIndianDateInputValue } from "../utils/dateTime";
 import {
   Search,
   Filter,
@@ -205,17 +206,7 @@ const Orders = () => {
       total: o.total_amount || 0,
       status: displayStatus,
       raw_status: rawStatus,
-      date: o.created_at
-        ? new Date(o.created_at).toLocaleString("en-IN", {
-            timeZone: "Asia/Kolkata",
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: true,
-          }) + " IST"
-        : "N/A",
+      date: formatIndianDateTime(o.created_at, "N/A"),
       created_at: o.created_at || "N/A",
       items: (o.items || []).map((item) => ({
         product_id: item.product_id,
@@ -307,7 +298,7 @@ const Orders = () => {
               reason: r.reason || "Customer Return",
               amount: r.refund_amount || r.amount || 0,
               status: r.status || "requested",
-              date: r.created_at ? new Date(r.created_at).toISOString().split("T")[0] : "Recent",
+              date: r.created_at ? getIndianDateInputValue(r.created_at) : "Recent",
               qc_status: r.qc_status || (r.status === "qc_passed" ? "Passed" : r.status === "qc_failed" ? "Failed" : r.status === "qc_in_progress" ? "In Progress" : "Pending"),
               pickup_status: r.pickup_status || (r.status === "picked_up" ? "Picked Up" : r.status === "pickup_scheduled" ? "Scheduled" : r.status === "warehouse_received" ? "Warehouse Received" : "Not Initiated"),
               images: r.images || []
@@ -537,10 +528,7 @@ const Orders = () => {
       </tr>
     `).join("");
 
-    const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit", month: "2-digit", year: "numeric"
-    }) : "—";
+    const orderDate = formatIndianDate(order.created_at, "—");
 
     const discountAmount = order.discount || 0;
     const shippingCost = order.shipping_cost || 0;
@@ -707,24 +695,14 @@ const Orders = () => {
       </tr>
     `).join("");
 
-    const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString("en-IN", {
-      day: "2-digit", month: "short", year: "numeric"
-    }) : "—";
+    const orderDate = formatIndianDate(order.created_at, "—");
 
-    const warehouseCode = String(order.warehouse_assigned || selectedPickupLocation || "Home").toLowerCase();
-    const warehouseInfo = warehouseCode.includes("1") || warehouseCode.includes("allahabad") || warehouseCode.includes("prayagraj")
-      ? {
-          name: "Nari Pehnawa Dispatch Hub (Prayagraj / Allahabad)",
-          address: "221/28A/8, Sarvodaya Nagar, New Sohabatia Bagh, Allahpur",
-          city: "Prayagraj / Allahabad, Uttar Pradesh - 211006",
-          contact: "Support (support@naripehnawa.com)",
-        }
-      : {
-          name: "Nari Pehnawa Dispatch Hub (Sultanpur)",
-          address: "121a, Baisia, Vidhayak Nagar Chauraha, Guptarganj, Kurebhar",
-          city: "Sultanpur, Uttar Pradesh - 228151",
-          contact: "Support (support@naripehnawa.com)",
-        };
+    const warehouseInfo = {
+      name: "Nari Pehnawa Dispatch Hub (Sultanpur)",
+      address: "121a, Baisia, Vidhayak Nagar Chauraha, Guptarganj, Kurebhar",
+      city: "Sultanpur, Uttar Pradesh - 228151",
+      contact: "Support (support@naripehnawa.com)",
+    };
 
     const packingSlipHtml = `
       <html>
@@ -1177,7 +1155,7 @@ const Orders = () => {
 
 
   // Advanced filters computation
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = getIndianDateInputValue();
   
   const statusCounts = {
     all: orders.length,
@@ -1192,7 +1170,7 @@ const Orders = () => {
     cod: orders.filter((o) => o.payment_method?.toLowerCase() === "cod").length,
     prepaid: orders.filter((o) => o.payment_method?.toLowerCase() !== "cod").length,
     high_value: orders.filter((o) => o.total > 4000).length,
-    today: orders.filter((o) => o.date === todayStr).length,
+    today: orders.filter((o) => getIndianDateInputValue(o.created_at) === todayStr).length,
   };
 
   const totalRevenue = orders
@@ -1227,7 +1205,7 @@ const Orders = () => {
       (valueFilter === "low" && o.total <= 4000);
 
     const customMatch = customFilter === "all" ||
-      (customFilter === "today" && o.date === todayStr) ||
+      (customFilter === "today" && getIndianDateInputValue(o.created_at) === todayStr) ||
       (customFilter === "failed" && (o.status === "payment_failed" || o.payment_status === "failed"));
 
     return textMatch && statusMatch && paymentMatch && valueMatch && customMatch;
@@ -1836,15 +1814,7 @@ const Orders = () => {
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-1">
-                  Placed on: {selectedOrder.created_at ? new Date(selectedOrder.created_at).toLocaleString("en-IN", {
-                    timeZone: "Asia/Kolkata",
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: true,
-                  }) + " IST" : "—"} • Channel ID: {selectedOrder.customerId}
+                  Placed on: {formatIndianDateTime(selectedOrder.created_at, "—")} • Channel ID: {selectedOrder.customerId}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1890,15 +1860,7 @@ const Orders = () => {
                     // Retain all completed stages up to cancellation point
                     steps.push({
                       label: "Order Placed",
-                      desc: selectedOrder.created_at ? new Date(selectedOrder.created_at).toLocaleString("en-IN", {
-                        timeZone: "Asia/Kolkata",
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                        hour12: true,
-                      }) + " IST" : "Order registered",
+                      desc: formatIndianDateTime(selectedOrder.created_at, "Order registered"),
                       state: "done"
                     });
 
@@ -2336,9 +2298,6 @@ const Orders = () => {
                                     <span className={`px-2 py-0.5 rounded font-semibold ${selectedPickupLocation === "Home" ? "bg-amber-100 text-amber-900 border border-amber-300" : "bg-slate-100 text-slate-600"}`}>
                                       Home (Sultanpur): {sz && whSizeStock.Home?.[sz] !== undefined ? whSizeStock.Home[sz] : (whStock.Home ?? "—")}
                                     </span>
-                                    <span className={`px-2 py-0.5 rounded font-semibold ${selectedPickupLocation === "home-1" ? "bg-cyan-100 text-cyan-900 border border-cyan-300" : "bg-slate-100 text-slate-600"}`}>
-                                      home-1 (Allahabad): {sz && whSizeStock["home-1"]?.[sz] !== undefined ? whSizeStock["home-1"][sz] : (whStock["home-1"] ?? "—")}
-                                    </span>
                                   </div>
                                 </div>
                               );
@@ -2731,7 +2690,7 @@ const Orders = () => {
                     {orderLogs.map((log, idx) => {
                       const fromStat = log.from_status || 'none';
                       const toStat = log.to_status || 'pending';
-                      const dateStr = log.created_at ? new Date(log.created_at).toLocaleString() : 'N/A';
+                      const dateStr = formatIndianDateTime(log.created_at, "N/A");
                       return (
                         <div key={idx} className="relative">
                           <span className="absolute -left-[27px] top-1 w-2.5 h-2.5 rounded-full bg-[#0891b2] border-2 border-white ring-4 ring-[#0891b2]/10" />

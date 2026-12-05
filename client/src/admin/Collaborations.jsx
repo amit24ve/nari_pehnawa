@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDate, formatIndianDateTime, getIndianDateInputValue } from "../utils/dateTime";
 import {
   Users,
   Search,
@@ -79,6 +80,8 @@ const Collaborations = () => {
     commission_basis: "eligible_subtotal",
     email: "",
     phone: "",
+    social_platform: "Instagram",
+    followers_count: "",
     instagram_handle: "",
     notes: "",
     start_date: "",
@@ -94,6 +97,8 @@ const Collaborations = () => {
     commission_basis: "eligible_subtotal",
     email: "",
     phone: "",
+    social_platform: "Instagram",
+    followers_count: "",
     instagram_handle: "",
     notes: "",
     start_date: "",
@@ -237,6 +242,8 @@ const Collaborations = () => {
         commission_basis: createForm.commission_basis,
         email: createForm.email ? createForm.email.trim() : null,
         phone: createForm.phone ? createForm.phone.trim() : null,
+        social_platform: createForm.social_platform ? createForm.social_platform.trim() : "Instagram",
+        followers_count: createForm.followers_count ? createForm.followers_count.trim() : null,
         instagram_handle: createForm.instagram_handle ? createForm.instagram_handle.trim() : null,
         notes: createForm.notes ? createForm.notes.trim() : null,
         start_date: createForm.start_date ? new Date(createForm.start_date).toISOString() : null,
@@ -283,6 +290,8 @@ const Collaborations = () => {
         commission_basis: "eligible_subtotal",
         email: "",
         phone: "",
+        social_platform: "Instagram",
+        followers_count: "",
         instagram_handle: "",
         notes: "",
         start_date: "",
@@ -329,6 +338,8 @@ const Collaborations = () => {
       commission_basis: creator.commission_basis || "eligible_subtotal",
       email: creator.email || "",
       phone: creator.phone || "",
+      social_platform: creator.social_platform || "Instagram",
+      followers_count: creator.followers_count || "",
       instagram_handle: creator.instagram_handle || "",
       notes: creator.notes || "",
       start_date: creator.start_date ? creator.start_date.substring(0, 10) : "",
@@ -350,6 +361,8 @@ const Collaborations = () => {
         commission_basis: editForm.commission_basis,
         email: editForm.email ? editForm.email.trim() : null,
         phone: editForm.phone ? editForm.phone.trim() : null,
+        social_platform: editForm.social_platform ? editForm.social_platform.trim() : null,
+        followers_count: editForm.followers_count ? editForm.followers_count.trim() : null,
         instagram_handle: editForm.instagram_handle ? editForm.instagram_handle.trim() : null,
         notes: editForm.notes ? editForm.notes.trim() : null,
         start_date: editForm.start_date ? new Date(editForm.start_date).toISOString() : null,
@@ -528,7 +541,7 @@ const Collaborations = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `nari_pehnawa_influencers_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `nari_pehnawa_influencers_${getIndianDateInputValue()}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -609,23 +622,23 @@ const Collaborations = () => {
       </div>
 
       {/* ── KPI Overview Cards ──────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs font-medium uppercase tracking-wider">Creators</span>
+            <span className="text-xs font-medium uppercase tracking-wider">Influencers</span>
             <Users className="w-4 h-4 text-[#0891b2]" />
           </div>
           <div className="text-2xl font-bold text-gray-900">{collaborations.length}</div>
-          <p className="text-[11px] text-gray-400 mt-1">Active partnerships</p>
+          <p className="text-[11px] text-gray-400 mt-1">Total partnerships</p>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs font-medium uppercase tracking-wider">Clicks</span>
+            <span className="text-xs font-medium uppercase tracking-wider">Audience Reach</span>
             <MousePointer className="w-4 h-4 text-[#0891b2]" />
           </div>
           <div className="text-2xl font-bold text-gray-900">{totalClicks.toLocaleString()}</div>
-          <p className="text-[11px] text-gray-400 mt-1">Total referral visits</p>
+          <p className="text-[11px] text-gray-400 mt-1">Referral visits tracked</p>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
@@ -639,159 +652,21 @@ const Collaborations = () => {
 
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs font-medium uppercase tracking-wider">Sales</span>
+            <span className="text-xs font-medium uppercase tracking-wider">Sales Driven</span>
             <TrendingUp className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-bold text-gray-900">₹{totalSales.toLocaleString()}</div>
-          <p className="text-[11px] text-gray-400 mt-1">Eligible product subtotal</p>
+          <p className="text-[11px] text-gray-400 mt-1">Eligible revenue</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+        <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm bg-gradient-to-br from-white to-red-50/20">
           <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs font-medium uppercase tracking-wider">Earned</span>
-            <IndianRupee className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="text-2xl font-bold text-gray-900">₹{totalEarned.toLocaleString()}</div>
-          <p className="text-[11px] text-gray-400 mt-1">Paid out: ₹{totalPaid.toLocaleString()}</p>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm bg-gradient-to-br from-white to-red-50/30">
-          <div className="flex items-center justify-between text-gray-500 mb-2">
-            <span className="text-xs font-medium uppercase tracking-wider">Unpaid</span>
+            <span className="text-xs font-medium uppercase tracking-wider">Unpaid Liability</span>
             <Clock className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-2xl font-bold text-rose-600">₹{totalLiability.toLocaleString()}</div>
-          <p className="text-[11px] text-gray-400 mt-1">Pending payout liability</p>
+          <p className="text-[11px] text-gray-400 mt-1">Pending payout</p>
         </div>
-      </div>
-
-      {/* ── Top Ranking Influencers Leaderboard & Awards ─────────────────────── */}
-      <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0891b2] flex items-center justify-center text-white shadow-md shadow-[#0891b2]/20">
-              <Trophy className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-bold text-gray-900">
-                  Top Ranking Influencers & Awards Leaderboard
-                </h3>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0891b2]/10 text-[#0891b2]">
-                  <Award className="w-3 h-3 text-[#0891b2]" />
-                  Top Performers
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Rankings based on total product sales generated & completed referral orders
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowLeaderboard(!showLeaderboard)}
-            className="text-xs font-semibold text-[#0891b2] hover:text-[#0e7490] bg-[#0891b2]/10 hover:bg-[#0891b2]/15 px-3 py-1.5 rounded-lg transition"
-          >
-            {showLeaderboard ? "Hide Rankings" : "Show Rankings"}
-          </button>
-        </div>
-
-        {showLeaderboard && (
-          <div>
-            {topPerformers.length === 0 ? (
-              <div className="py-6 text-center text-gray-400 text-xs bg-slate-50 rounded-xl border border-dashed border-gray-200">
-                No referral sales recorded yet. As influencers drive orders, top performers and their award tiers will appear here.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {topPerformers.slice(0, 3).map((creator, idx) => {
-                  const rankIcons = ["🥇", "🥈", "🥉"];
-                  const rankTitles = ["1st - Top Seller Award", "2nd - Star Performer", "3rd - Rising Star"];
-                  const rankBadges = [
-                    "bg-[#0891b2] text-white shadow-sm",
-                    "bg-slate-700 text-white shadow-sm",
-                    "bg-slate-500 text-white shadow-sm",
-                  ];
-
-                  return (
-                    <div
-                      key={creator.id}
-                      className="relative p-4 rounded-xl border border-gray-200 bg-white shadow-sm transition hover:shadow-md hover:border-[#0891b2]/40"
-                    >
-                      <div className="flex items-start justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className="text-2xl">{rankIcons[idx] || `#${idx + 1}`}</span>
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#0891b2] block">
-                              {rankTitles[idx] || `Rank #${idx + 1}`}
-                            </span>
-                            <h4 className="font-bold text-gray-900 text-sm">{creator.name}</h4>
-                          </div>
-                        </div>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${rankBadges[idx]}`}>
-                          Rank #{idx + 1}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs text-gray-500 mb-3">
-                        <span className="font-mono font-bold text-[#0891b2] bg-slate-100 px-2 py-0.5 rounded border border-gray-200">
-                          {creator.referral_code}
-                        </span>
-                        {creator.instagram_handle && (
-                          <span className="text-gray-600 font-medium truncate">
-                            @{creator.instagram_handle.replace("@", "")}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 py-2 border-t border-b border-gray-100 text-center my-2 bg-slate-50 rounded-lg">
-                        <div>
-                          <span className="text-[10px] text-gray-400 block uppercase">Sales</span>
-                          <span className="text-xs font-bold text-gray-900">
-                            ₹{(creator.eligible_sales || 0).toLocaleString()}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-gray-400 block uppercase">Orders</span>
-                          <span className="text-xs font-bold text-emerald-600">
-                            {creator.attributed_orders || 0}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-gray-400 block uppercase">Earned</span>
-                          <span className="text-xs font-bold text-[#0891b2]">
-                            ₹{(creator.commission_earned || 0).toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between mt-3 pt-1 text-xs">
-                        <span className="text-[11px] text-gray-500 font-medium">
-                          Comm: <strong>{creator.commission_rate}%</strong>
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => openDetailModal(creator.id)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0891b2] hover:text-[#0e7490] px-2 py-1 rounded hover:bg-slate-100 transition"
-                          >
-                            <Eye className="w-3 h-3" />
-                            View Sales
-                          </button>
-                          <button
-                            onClick={() => openPayoutModal(creator)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-[#0891b2] hover:bg-[#0e7490] px-2.5 py-1 rounded shadow-sm transition"
-                          >
-                            <Award className="w-3 h-3" />
-                            Reward
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* ── Search and Filter Toolbar ───────────────────────────────────────── */}
@@ -800,7 +675,7 @@ const Collaborations = () => {
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search creator, code, handle..."
+            placeholder="Search influencer, code, handle..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-4 py-2 text-sm bg-slate-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0891b2]/20 focus:border-[#0891b2]"
@@ -831,7 +706,7 @@ const Collaborations = () => {
         </div>
       </div>
 
-      {/* ── Main Collaborations Table ────────────────────────────────────────── */}
+      {/* ── Main Influencer Club Table View (Strict Table View) ───────────────── */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
         {loading ? (
           <div className="py-20 text-center">
@@ -852,9 +727,9 @@ const Collaborations = () => {
         ) : filteredCollabs.length === 0 ? (
           <div className="py-16 text-center text-gray-500">
             <Users className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-            <h3 className="text-base font-semibold text-gray-800">No collaborations found</h3>
+            <h3 className="text-base font-semibold text-gray-800">No influencer collaborations found</h3>
             <p className="text-sm text-gray-400 max-w-sm mx-auto mt-1">
-              Create your first creator partnership to generate customer referral links and private performance dashboards.
+              Add your first influencer partnership to generate referral tracking codes and private creator dashboards.
             </p>
             <button
               onClick={() => {
@@ -864,160 +739,133 @@ const Collaborations = () => {
               className="mt-4 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#0891b2] hover:bg-[#0e7490] transition inline-flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />
-              Add Creator
+              Add Influencer
             </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-500 font-semibold text-xs uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Creator</th>
-                  <th className="py-3.5 px-4">Referral Link</th>
-                  <th className="py-3.5 px-4">Rates</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Traffic</th>
-                  <th className="py-3.5 px-4 text-right">Sales / Earned</th>
-                  <th className="py-3.5 px-4 text-right">Due Liability</th>
+                <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                  <th className="py-3.5 px-4">Influencer Name</th>
+                  <th className="py-3.5 px-4">Contact Details</th>
+                  <th className="py-3.5 px-4">Social Media Platform</th>
+                  <th className="py-3.5 px-4">Followers / Audience</th>
+                  <th className="py-3.5 px-4">Registration Date</th>
+                  <th className="py-3.5 px-4">Application Status</th>
                   <th className="py-3.5 px-4 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {filteredCollabs.map((c) => {
                   const refUrl = `${FRONTEND_ORIGIN}/?ref=${c.referral_code}`;
+                  const regDate = c.registration_date || c.created_at || c.start_date;
+                  const formattedDate = formatIndianDate(regDate, "—");
+
                   return (
-                    <tr key={c.id} className="hover:bg-slate-50/60 transition">
-                      {/* Creator Profile */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-gray-900">{c.name}</div>
-                        <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
-                          {c.instagram_handle && (
-                            <span className="flex items-center gap-1 text-gray-600 font-medium">
-                              <Instagram className="w-3 h-3 text-[#0891b2]" />
-                              @{c.instagram_handle.replace("@", "")}
-                            </span>
-                          )}
-                          {c.phone && <span>{c.phone}</span>}
+                    <tr key={c.id} className="hover:bg-slate-50/70 transition">
+                      {/* 1. Influencer Name */}
+                      <td className="py-3.5 px-4 min-w-[180px]">
+                        <div className="font-semibold text-gray-900 text-sm">{c.name}</div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cyan-50 text-[#0891b2] border border-cyan-100">
+                            {c.referral_code}
+                          </span>
+                          <button
+                            onClick={() => copyToClipboard(refUrl, `ref_${c.id}`)}
+                            title="Copy Referral Link"
+                            className="p-1 rounded text-gray-400 hover:text-gray-700 hover:bg-slate-100 transition"
+                          >
+                            {copiedKey === `ref_${c.id}` ? (
+                              <Check className="w-3 h-3 text-emerald-600 font-bold" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
                         </div>
                       </td>
 
-                      {/* Referral Link & Quick Copy */}
-                      <td className="py-3.5 px-4 min-w-[190px]">
-                        <div className="space-y-1.5">
-                          {/* Customer Store Link */}
-                          <div className="flex items-center justify-between bg-slate-100 border border-gray-200 px-2 py-1 rounded-lg text-xs">
-                            <span className="font-mono font-bold text-[#0891b2]">
-                              {c.referral_code}
-                            </span>
-                            <button
-                              onClick={() => copyToClipboard(refUrl, `ref_${c.id}`)}
-                              title="Copy Customer Referral Link"
-                              className="px-1.5 py-0.5 rounded text-[11px] font-semibold text-gray-700 hover:bg-white transition flex items-center gap-1"
-                            >
-                              {copiedKey === `ref_${c.id}` ? (
-                                <span className="text-emerald-600 font-bold flex items-center gap-0.5">
-                                  <Check className="w-3 h-3" /> Copied
-                                </span>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3 text-gray-400" />
-                                  <span>Ref Link</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-
-                          {/* Influencer Private Dashboard Link (Permanent) */}
-                          {c.dashboard_token && (
-                            <div className="flex items-center justify-between bg-white border border-gray-200 px-2 py-1 rounded-lg text-xs">
-                              <span className="text-[11px] font-semibold text-gray-700">
-                                Dashboard
-                              </span>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() =>
-                                    copyToClipboard(
-                                      `${FRONTEND_ORIGIN}/collab/${c.dashboard_token}`,
-                                      `dash_${c.id}`
-                                    )
-                                  }
-                                  title="Copy Creator Private Dashboard Link"
-                                  className="px-1.5 py-0.5 rounded text-[11px] font-semibold text-[#0891b2] hover:bg-slate-100 transition flex items-center gap-1"
-                                >
-                                  {copiedKey === `dash_${c.id}` ? (
-                                    <span className="text-emerald-600 font-bold flex items-center gap-0.5">
-                                      <Check className="w-3 h-3" /> Copied
-                                    </span>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3 h-3" />
-                                      <span>Copy</span>
-                                    </>
-                                  )}
-                                </button>
-                                <a
-                                  href={`${FRONTEND_ORIGIN}/collab/${c.dashboard_token}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title="Open Dashboard"
-                                  className="p-1 text-gray-400 hover:text-gray-700 rounded hover:bg-slate-100"
-                                >
-                                  <ExternalLink className="w-3 h-3" />
-                                </a>
-                              </div>
+                      {/* 2. Contact Details */}
+                      <td className="py-3.5 px-4 min-w-[170px]">
+                        <div className="space-y-0.5 text-xs">
+                          {c.email ? (
+                            <div className="flex items-center gap-1.5 text-gray-700">
+                              <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                              <span className="truncate max-w-[150px]">{c.email}</span>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">No email</span>
+                          )}
+                          {c.phone && (
+                            <div className="flex items-center gap-1.5 text-gray-600">
+                              <Phone className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+                              <span>{c.phone}</span>
                             </div>
                           )}
                         </div>
                       </td>
 
-                      {/* Rates (Commission + Follower Discount) */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-gray-900">Comm: {c.commission_rate}%</div>
-                        <div className="text-[11px] text-[#0891b2] font-semibold">
-                          Follower Disc: {c.customer_discount_rate ?? 0}%
+                      {/* 3. Social Media Platform */}
+                      <td className="py-3.5 px-4 min-w-[150px]">
+                        <div className="flex items-center gap-1.5">
+                          <Instagram className="w-4 h-4 text-[#0891b2]" />
+                          <span className="text-xs font-medium text-gray-800">
+                            {c.social_platform || "Instagram"}
+                          </span>
                         </div>
-                        <div className="text-[10px] text-gray-400 capitalize">
-                          {c.commission_basis === "eligible_subtotal" ? "Subtotal" : "Order Value"}
+                        {c.instagram_handle ? (
+                          <div className="text-xs text-gray-500 mt-0.5 font-medium">
+                            @{c.instagram_handle.replace("@", "")}
+                          </div>
+                        ) : (
+                          <div className="text-xs text-gray-400 mt-0.5">—</div>
+                        )}
+                      </td>
+
+                      {/* 4. Followers / Audience */}
+                      <td className="py-3.5 px-4 min-w-[140px]">
+                        <div className="font-semibold text-gray-900 text-xs">
+                          {c.followers_count || "—"}
+                        </div>
+                        <div className="text-[11px] text-gray-500 mt-0.5">
+                          {c.clicks || 0} visits ({c.attributed_orders || 0} orders)
                         </div>
                       </td>
 
-                      {/* Status */}
-                      <td className="py-3.5 px-4">{getStatusBadge(c.status)}</td>
-
-                      {/* Traffic */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="font-semibold text-gray-800">{c.clicks || 0} clicks</div>
-                        <div className="text-[11px] text-gray-400">
-                          {c.unique_visitors || 0} unique
+                      {/* 5. Registration Date */}
+                      <td className="py-3.5 px-4 text-xs text-gray-600 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-gray-400" />
+                          <span>{formattedDate}</span>
                         </div>
                       </td>
 
-                      {/* Sales & Commission */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="font-semibold text-emerald-700">
-                          ₹{(c.eligible_sales || 0).toLocaleString()}
-                        </div>
-                        <div className="text-[11px] text-amber-600 font-medium">
-                          Comm: ₹{(c.commission_earned || 0).toLocaleString()} ({c.attributed_orders || 0} orders)
+                      {/* 6. Application Status */}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          {getStatusBadge(c.status)}
+                          {c.status === "active" ? (
+                            <button
+                              onClick={() => handleStatusChange(c.id, "paused")}
+                              title="Pause Collaboration"
+                              className="p-1 rounded text-amber-600 hover:bg-amber-50 transition"
+                            >
+                              <PauseCircle className="w-3.5 h-3.5" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleStatusChange(c.id, "active")}
+                              title="Activate Collaboration"
+                              className="p-1 rounded text-emerald-600 hover:bg-emerald-50 transition"
+                            >
+                              <PlayCircle className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </td>
 
-                      {/* Due Liability */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div
-                          className={`font-bold ${
-                            c.outstanding_liability > 0 ? "text-rose-600" : "text-gray-400"
-                          }`}
-                        >
-                          ₹{(c.outstanding_liability || 0).toLocaleString()}
-                        </div>
-                        <div className="text-[11px] text-gray-400">
-                          Paid: ₹{(c.commission_paid || 0).toLocaleString()}
-                        </div>
-                      </td>
-
-                      {/* Action Menu */}
-                      <td className="py-3.5 px-4 text-center">
+                      {/* 7. Actions */}
+                      <td className="py-3.5 px-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
                             onClick={() => openDetailModal(c.id)}
@@ -1026,52 +874,42 @@ const Collaborations = () => {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+                          {c.dashboard_token && (
+                            <button
+                              onClick={() =>
+                                copyToClipboard(
+                                  `${FRONTEND_ORIGIN}/collab/${c.dashboard_token}`,
+                                  `dash_${c.id}`
+                                )
+                              }
+                              title="Copy Creator Private Dashboard Link"
+                              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                            >
+                              {copiedKey === `dash_${c.id}` ? (
+                                <Check className="w-4 h-4 text-emerald-600" />
+                              ) : (
+                                <ExternalLink className="w-4 h-4" />
+                              )}
+                            </button>
+                          )}
                           <button
                             onClick={() => openPayoutModal(c)}
                             title="Record Payout"
-                            className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
+                            className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition"
                           >
                             <CreditCard className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => handleRegenerateToken(c.id, c.name, c.referral_code)}
-                            title="Regenerate & View Creator Dashboard Link"
-                            className="p-1.5 rounded-lg text-[#0891b2] hover:bg-[#0891b2]/10 transition"
-                          >
-                            <ShieldCheck className="w-4 h-4" />
-                          </button>
-                          <button
                             onClick={() => openEditModal(c)}
-                            title="Edit Settings"
+                            title="Edit Influencer"
                             className="p-1.5 rounded-lg text-gray-600 hover:bg-slate-100 transition"
                           >
                             <Plus className="w-4 h-4 rotate-45" />
                           </button>
-
-                          {/* Quick Status toggle */}
-                          {c.status === "active" ? (
-                            <button
-                              onClick={() => handleStatusChange(c.id, "paused")}
-                              title="Pause Collaboration"
-                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition"
-                            >
-                              <PauseCircle className="w-4 h-4" />
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => handleStatusChange(c.id, "active")}
-                              title="Resume Collaboration"
-                              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition"
-                            >
-                              <PlayCircle className="w-4 h-4" />
-                            </button>
-                          )}
-
-                          {/* Delete Creator */}
                           <button
                             onClick={() => handleDeleteCreator(c.id, c.name)}
-                            title="Delete Collaboration"
-                            className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 transition cursor-pointer"
+                            title="Delete Influencer"
+                            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1223,10 +1061,46 @@ const Collaborations = () => {
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                    Social Media Platform
+                  </label>
+                  <select
+                    value={createForm.social_platform}
+                    onChange={(e) =>
+                      setCreateForm({ ...createForm, social_platform: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-gray-200 rounded-xl outline-none"
+                  >
+                    <option value="Instagram">Instagram</option>
+                    <option value="YouTube">YouTube</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Twitter / X">Twitter / X</option>
+                    <option value="Snapchat">Snapchat</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                    Followers / Audience Size
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 50K+, 100K"
+                    value={createForm.followers_count}
+                    onChange={(e) =>
+                      setCreateForm({ ...createForm, followers_count: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-gray-200 rounded-xl outline-none"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                    Instagram Handle
+                    Profile Handle / Username
                   </label>
                   <input
                     type="text"
@@ -1722,7 +1596,7 @@ const Collaborations = () => {
                                     {o.order_number || o.order_id}
                                   </div>
                                   <div className="text-[11px] text-gray-400">
-                                    {new Date(o.attributed_at || o.created_at).toLocaleDateString()}
+                                    {formatIndianDate(o.attributed_at || o.created_at)}
                                   </div>
                                 </td>
                                 <td className="py-2.5 px-3">
@@ -1897,7 +1771,7 @@ const Collaborations = () => {
                             {detailData.ledger.map((l) => (
                               <tr key={l.id} className="hover:bg-slate-50/50">
                                 <td className="py-2.5 px-3 text-gray-500">
-                                  {new Date(l.created_at).toLocaleString()}
+                                  {formatIndianDateTime(l.created_at)}
                                 </td>
                                 <td className="py-2.5 px-3 font-semibold uppercase">
                                   <span
@@ -1954,7 +1828,7 @@ const Collaborations = () => {
                             {detailData.payouts.map((p) => (
                               <tr key={p.id} className="hover:bg-slate-50/50">
                                 <td className="py-2.5 px-3 text-gray-500">
-                                  {new Date(p.created_at).toLocaleString()}
+                                  {formatIndianDateTime(p.created_at)}
                                 </td>
                                 <td className="py-2.5 px-3 font-bold text-emerald-700">
                                   ₹{p.amount.toLocaleString()}
@@ -1996,7 +1870,7 @@ const Collaborations = () => {
                             {detailData.audit_logs.map((a) => (
                               <tr key={a.id} className="hover:bg-slate-50/50">
                                 <td className="py-2.5 px-3 text-gray-500">
-                                  {new Date(a.created_at).toLocaleString()}
+                                  {formatIndianDateTime(a.created_at)}
                                 </td>
                                 <td className="py-2.5 px-3 font-semibold text-gray-800">
                                   {a.action}
@@ -2221,10 +2095,46 @@ const Collaborations = () => {
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                    Social Media Platform
+                  </label>
+                  <select
+                    value={editForm.social_platform}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, social_platform: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-gray-200 rounded-xl outline-none"
+                  >
+                    <option value="Instagram">Instagram</option>
+                    <option value="YouTube">YouTube</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Twitter / X">Twitter / X</option>
+                    <option value="Snapchat">Snapchat</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                    Followers / Audience Size
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 50K+, 100K"
+                    value={editForm.followers_count}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, followers_count: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-gray-200 rounded-xl outline-none"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                    Instagram Handle
+                    Profile Handle / Username
                   </label>
                   <input
                     type="text"

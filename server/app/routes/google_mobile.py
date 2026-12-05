@@ -17,6 +17,7 @@ from pymongo.errors import DuplicateKeyError
 from app.config import google_client_id, google_client_secret, google_redirect_uri
 from app.database import get_database
 from app.security import create_access_token
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/google/mobile", tags=["Auth"])
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -60,7 +61,7 @@ def ensure_indexes():
 def start(body: StartRequest, request: Request):
     if not google_client_id or not google_client_secret:
         raise HTTPException(503, "Google sign-in is temporarily unavailable. Use email or try later.")
-    now = datetime.utcnow()
+    now = now_utc()
     flows = collection()
     client_hash = digest(request.client.host if request.client else "unknown")
     if flows.count_documents({"client_hash": client_hash, "expires_at": {"$gt": now}}, limit=20) >= 20:
@@ -127,15 +128,15 @@ def customer(profile):
             raise ValueError("Use email login to access this existing account")
         users.update_one({"_id": user["_id"]}, {"$set": {
             "google_id": subject, "avatar": profile.get("picture"), "is_email_verified": True,
-            "last_login": datetime.utcnow().strftime("%Y-%m-%d"),
+            "last_login": now_utc().strftime("%Y-%m-%d"),
         }})
         return user
     record = {
         "email": email, "name": (profile.get("name") or email.split("@")[0])[:200],
         "role": "customer", "is_admin": False, "status": "active", "is_email_verified": True,
         "auth_provider": "google", "google_id": subject, "avatar": profile.get("picture"),
-        "created_at": datetime.utcnow(), "joined_date": datetime.utcnow().strftime("%Y-%m-%d"),
-        "last_login": datetime.utcnow().strftime("%Y-%m-%d"), "orders_count": 0,
+        "created_at": now_utc(), "joined_date": now_utc().strftime("%Y-%m-%d"),
+        "last_login": now_utc().strftime("%Y-%m-%d"), "orders_count": 0,
     }
     try:
         record["_id"] = users.insert_one(record).inserted_id
@@ -169,7 +170,7 @@ def callback(state, code=None, error=None):
     if not re.fullmatch(r"mobile_[A-Za-z0-9_-]{43}", state or ""):
         return return_to_app()
     flows = collection()
-    flow = flows.find_one_and_update({"_id": digest(state), "status": "started", "expires_at": {"$gt": datetime.utcnow()}},
+    flow = flows.find_one_and_update({"_id": digest(state), "status": "started", "expires_at": {"$gt": now_utc()}},
                                     {"$set": {"status": "verifying"}}, return_document=ReturnDocument.BEFORE)
     if not flow:
         return return_to_app()
@@ -180,7 +181,7 @@ def callback(state, code=None, error=None):
         handoff = secrets.token_urlsafe(32)
         flows.update_one({"_id": flow["_id"]}, {"$set": {
             "status": "ready", "handoff_hash": digest(handoff), "user_id": user["_id"],
-            "expires_at": datetime.utcnow() + timedelta(seconds=90),
+            "expires_at": now_utc() + timedelta(seconds=90),
         }, "$unset": {"provider_verifier": "", "nonce": ""}})
         return return_to_app(flow["state"], code=handoff)
     except Exception as exc:
@@ -194,7 +195,7 @@ def callback(state, code=None, error=None):
 def exchange(body: ExchangeRequest):
     flow = collection().find_one_and_delete({
         "state": body.state, "status": "ready", "handoff_hash": digest(body.code),
-        "challenge": digest(body.code_verifier), "expires_at": {"$gt": datetime.utcnow()},
+        "challenge": digest(body.code_verifier), "expires_at": {"$gt": now_utc()},
     })
     if not flow:
         raise HTTPException(400, "Google sign-in expired or was already used. Please start again.")
@@ -203,7 +204,7 @@ def exchange(body: ExchangeRequest):
 
 @router.post("/resume")
 def resume(body: ResumeRequest):
-    now = datetime.utcnow()
+    now = now_utc()
     proof = digest(body.code_verifier)
     flow = collection().find_one({
         "state": body.state, "challenge": proof, "expires_at": {"$gt": now},

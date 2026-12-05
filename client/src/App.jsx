@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import useSEO from "./hooks/useSEO";
+import { startCacheSync } from "./utils/cacheSync";
 import {
     BrowserRouter as Router,
     Routes,
@@ -51,10 +52,12 @@ import Inquiries from "./admin/Inquiries";
 import AdminAnnouncementsModal from "./admin/AdminAnnouncementsModal";
 import Collaborations from "./admin/Collaborations";
 import Sellers from "./admin/Sellers";
+import Warehouses from "./admin/Warehouses";
 import OwnerManagement from "./admin/OwnerManagement";
 import CreatorDashboard from "./components/CreatorDashboard";
 import RequireAuth from "./admin/RequireAuth";
-import { AuthProvider } from "./context/AuthProvider";
+import { AuthProvider, useAuth } from "./context/AuthProvider";
+import LoginModal from "./components/LoginModal";
 import { WishlistProvider } from "./context/WishlistProvider";
 import { CartProvider } from "./context/CartProvider";
 import { SellerAuthProvider } from "./seller/SellerAuthContext";
@@ -84,6 +87,8 @@ import UserSettings from "./user/Settings";
 import AdvertisementStrip from "./components/AdvertisementStrip";
 import TrustFeaturesStrip from "./components/TrustFeaturesStrip";
 import InteractiveCampaignBanner from "./components/InteractiveCampaignBanner";
+import ErrorBoundary from "./components/ErrorBoundary";
+import CommonLogin from "./components/CommonLogin";
 
 function HomePage() {
     useSEO(
@@ -122,11 +127,7 @@ function MainLayout() {
         try { parsedSeller = JSON.parse(sellerUser || "{}"); } catch(_) {}
 
         const isSellerSession = Boolean(
-            sellerToken ||
-            parsedSeller?.role === "seller" ||
-            parsedSeller?.is_seller ||
-            parsedAdmin?.role === "seller" ||
-            parsedAdmin?.is_seller
+            sellerToken && (parsedSeller?.role === "seller" || parsedSeller?.is_seller)
         );
 
         // If a seller session exists and visits customer-only account pages, redirect to seller dashboard
@@ -153,7 +154,8 @@ function MainLayout() {
             <CookieConsent />
             {/* pt: header(80px) + category strip(38px) = 118px */}
             <div className="pt-[118px]">
-                <Routes>
+                <ErrorBoundary>
+                    <Routes>
                     {/* Home Page */}
                     <Route path="/" element={<HomePage />} />
 
@@ -178,6 +180,14 @@ function MainLayout() {
                     <Route
                         path="/category/sale"
                         element={<CategoryPage categoryName="SALE" />}
+                    />
+                    <Route
+                        path="/bogo"
+                        element={<CategoryPage categoryName="BOGO" />}
+                    />
+                    <Route
+                        path="/category/bogo"
+                        element={<CategoryPage categoryName="BOGO" />}
                     />
 
                     {/* Women Fashion — Kurti categories */}
@@ -273,6 +283,7 @@ function MainLayout() {
                         <Route path="settings" element={<Navigate to="/user/profile?tab=security" replace />} />
                     </Route>
                 </Routes>
+                </ErrorBoundary>
             </div>
             <Footer />
             <AIChatbot />
@@ -281,19 +292,41 @@ function MainLayout() {
     );
 }
 
-const SellerLoginRedirect = () => {
-    const isAuth = Boolean(
-        typeof window !== "undefined" &&
-        (localStorage.getItem("np_seller_token") || localStorage.getItem("neel_token") || localStorage.getItem("token"))
+const LoginModalRedirect = ({ notice = "" }) => {
+    const { openLoginModal, user } = useAuth();
+    const location = useLocation();
+    useEffect(() => {
+        if (!user) {
+            const params = new URLSearchParams(location.search);
+            const roleParam = params.get("role");
+            const msg =
+                notice ||
+                (roleParam === "admin"
+                    ? "Please log in with an Admin account to continue."
+                    : roleParam === "seller" || roleParam === "vendor"
+                    ? "Please log in with your Seller account to continue."
+                    : "");
+            openLoginModal(msg, null, "login");
+        }
+    }, [openLoginModal, user, notice, location.search]);
+    return <Navigate to="/" replace />;
+};
+
+const CentralizedLoginModal = () => {
+    const { isLoginModalOpen, loginModalMode, closeLoginModal } = useAuth();
+    return (
+        <LoginModal
+            key={isLoginModalOpen ? loginModalMode : "closed"}
+            isOpen={isLoginModalOpen}
+            onClose={closeLoginModal}
+        />
     );
-    if (isAuth) {
-        return <Navigate to="/seller/dashboard" replace />;
-    }
-    return <Navigate to="/?login=seller" replace />;
 };
 
 function App() {
     const [appReady, setAppReady] = useState(false);
+
+    useEffect(() => startCacheSync(), []);
 
     return (
         <>
@@ -301,11 +334,13 @@ function App() {
                 <LoadingScreen onComplete={() => setAppReady(true)} />
             )}
             <Router>
+                <ErrorBoundary>
                 <AuthProvider>
                     <SellerAuthProvider>
                         <CartProvider>
                             <WishlistProvider>
                             <SellerRegisterModal />
+                            <CentralizedLoginModal />
                             <Routes>
                                 {/* Admin Pages (protected) - No Navbar/Footer */}
                                 <Route
@@ -372,15 +407,23 @@ function App() {
                                         element={<Sellers />}
                                     />
                                     <Route
+                                        path="warehouses"
+                                        element={<Warehouses />}
+                                    />
+                                    <Route
                                         path="owner"
                                         element={<OwnerManagement />}
                                     />
                                 </Route>
 
-                                {/* Dedicated Independent Seller Portal - No Separate Seller Login Page */}
+                                {/* Legacy /login URLs safely redirect to public website and open centralized Login Modal */}
+                                <Route path="/login" element={<LoginModalRedirect />} />
+                                <Route path="/admin/login" element={<LoginModalRedirect notice="Please log in with an Admin account to continue." />} />
+
+                                {/* Dedicated Independent Seller Portal */}
                                 <Route
                                     path="/seller/login"
-                                    element={<SellerLoginRedirect />}
+                                    element={<LoginModalRedirect notice="Please log in with your Seller account to continue." />}
                                 />
                                 <Route
                                     path="/seller/register"
@@ -425,6 +468,10 @@ function App() {
                                     />
                                     <Route
                                         path="products/new"
+                                        element={<SellerAddProduct />}
+                                    />
+                                    <Route
+                                        path="products/edit/:id"
                                         element={<SellerAddProduct />}
                                     />
                                     <Route
@@ -477,6 +524,7 @@ function App() {
                     </CartProvider>
                 </SellerAuthProvider>
             </AuthProvider>
+            </ErrorBoundary>
             </Router>
         </>
     );

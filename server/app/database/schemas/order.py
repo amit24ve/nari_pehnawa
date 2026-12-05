@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
 from enum import Enum
+from app.utils.timezone import now_utc
 
 
 class OrderStatus(str, Enum):
@@ -131,8 +132,8 @@ class Order(OrderBase):
     status: OrderStatus = OrderStatus.PENDING
     payment_status: PaymentStatus = PaymentStatus.PENDING
     tracking_number: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
     estimated_delivery: Optional[datetime] = None
     staff_assigned: Optional[str] = None
     warehouse_assigned: Optional[str] = None

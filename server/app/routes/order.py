@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import random
 import string
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
@@ -30,7 +31,7 @@ _STATUS_NOTIFICATION_MAP = {
 
 def generate_order_number() -> str:
     """Generate clean, sequential ecommerce order number: ORD-YYYYMMDD-XXXX"""
-    ts = datetime.now().strftime("%Y%m%d")
+    ts = now_utc().strftime("%Y%m%d")
     rand_seq = "".join(random.choices(string.digits, k=4))
     return f"ORD-{ts}-{rand_seq}"
 
@@ -49,7 +50,7 @@ def format_order_number(order: dict) -> str:
         elif isinstance(created_at, str) and len(created_at) >= 10:
             date_str = created_at[:10].replace("-", "")
         if not date_str:
-            date_str = datetime.now().strftime("%Y%m%d")
+            date_str = now_utc().strftime("%Y%m%d")
         suffix = obj_id[-4:].upper() if obj_id else "".join(random.choices(string.digits, k=4))
         return f"ORD-{date_str}-{suffix}"
     return raw_num
@@ -473,15 +474,20 @@ def get_my_orders(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/user/{user_id}", response_model=List[Order])
+@router.get("/user/{user_id}")
 def get_user_orders(user_id: str, current_user: dict = Depends(get_current_user)):
-    """Get user's orders (Authenticated users only)"""
+    """Get user's orders (Owner or Admin only)"""
+    is_admin = current_user.get("role") in ("admin", "super_admin") or current_user.get("is_admin")
+    uid = str(current_user.get("id") or current_user.get("_id") or "")
+    if not is_admin and uid != str(user_id):
+        raise HTTPException(status_code=403, detail="You do not have permission to view another user's orders.")
     db = get_database()
     orders_collection = db["orders"]
     try:
         orders = list(orders_collection.find({"user_id": user_id}).sort("created_at", -1))
         for order in orders:
             order["_id"] = str(order["_id"])
+            order["id"] = order["_id"]
         return orders
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -489,7 +495,7 @@ def get_user_orders(user_id: str, current_user: dict = Depends(get_current_user)
 
 @router.get("/{order_id}")
 def get_order(order_id: str, current_user: dict = Depends(get_current_user)):
-    """Get order by ID (Authenticated users only)"""
+    """Get order by ID (Owner, involved Seller, or Admin only)"""
     db = get_database()
     orders_collection = db["orders"]
     users_collection = db["users"]
@@ -499,6 +505,13 @@ def get_order(order_id: str, current_user: dict = Depends(get_current_user)):
         order = orders_collection.find_one({"_id": ObjectId(order_id)})
         if not order:
             raise HTTPException(status_code=404, detail="Order not found")
+
+        is_admin = current_user.get("role") in ("admin", "super_admin") or current_user.get("is_admin")
+        uid = str(current_user.get("id") or current_user.get("_id") or "")
+        is_owner = str(order.get("user_id") or "") == uid
+        is_seller_item = any(str(it.get("seller_id") or "") == uid for it in (order.get("items") or []))
+        if not is_admin and not is_owner and not is_seller_item:
+            raise HTTPException(status_code=403, detail="You do not have permission to view this order.")
         
         is_paid = (
             order.get("payment_status") in ("captured", "completed", "paid")
@@ -758,7 +771,7 @@ def update_order_status(order_id: str, status_data: dict, current_user: dict = D
 
         result = orders_collection.find_one_and_update(
             {"_id": ObjectId(order_id)},
-            {"$set": {"status": status, "updated_at": datetime.now()}},
+            {"$set": {"status": status, "updated_at": now_utc()}},
             return_document=True
         )
         if not result:

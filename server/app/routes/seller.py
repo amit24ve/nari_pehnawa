@@ -152,65 +152,138 @@ class SellerReturnDisputeRequest(BaseModel):
 class SellerProductCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=250)
     brand: Optional[str] = "Nari Pehnawa"
-    # Pricing Breakdown (Meesho / Flipkart / Amazon Marketplace Model)
+    sku: Optional[str] = None
+    product_type: Optional[str] = None
+    # Pricing Breakdown (separate Nari Pehnawa Price & Selling Price)
+    nari_pehnawa_price: Optional[float] = Field(None, description="Nari Pahanwa Price / Seller Price")
     seller_price: Optional[float] = Field(None, description="Base payout seller receives")
+    selling_price: Optional[float] = Field(None, description="Customer Selling Price on storefront")
     delivery_charge: Optional[float] = Field(50.0, description="Forward shipping charge")
     rto_charge: Optional[float] = Field(35.0, description="RTO risk buffer charge")
     handling_fee: Optional[float] = Field(10.0, description="Centralized NP polybag & platform handling (+10 extra)")
+    additional_charges: Optional[float] = 0.0
     price: Optional[float] = Field(None, gt=0, description="Customer listing price on storefront")
     original_price: Optional[float] = None
     discount_price: Optional[float] = None
     discount: Optional[int] = 0
+    gst_rate: Optional[float] = 5.0
+    hsn_code: Optional[str] = None
+    tax_category: Optional[str] = None
     image: Optional[str] = None
     image_url: Optional[str] = None
     images: Optional[List[str]] = []
     category: str
     sub_category: Optional[str] = None
     sub_categories: Optional[List[str]] = []
+    storefront_title: Optional[str] = None
+    short_description: Optional[str] = None
     description: Optional[str] = None
+    highlights: Optional[List[str]] = []
+    specifications: Optional[Dict[str, Any]] = {}
     stock: Optional[int] = None
     stock_quantity: Optional[int] = 10
+    low_stock_threshold: Optional[int] = 5
+    reserved_stock: Optional[int] = 0
     sizes: Optional[Any] = None
     size_stock: Optional[Dict[str, int]] = {}
+    size_pricing: Optional[Dict[str, Any]] = {}
+    variants: Optional[List[Dict[str, Any]]] = []
+    colors: Optional[List[str]] = []
+    color_variants: Optional[List[Dict[str, Any]]] = []
     fabric: Optional[str] = None
     color: Optional[str] = None
     pattern: Optional[str] = None
+    fit_type: Optional[str] = None
     sleeve_type: Optional[str] = None
     occasion: Optional[str] = "Festive & Party"
     wash_care: Optional[str] = "Dry Clean Recommended"
+    country_of_origin: Optional[str] = "India"
+    style_tip: Optional[str] = None
     tags: Optional[List[str]] = []
+    # Shipping & Warehouse
+    weight_grams: Optional[float] = None
+    length_cm: Optional[float] = None
+    width_cm: Optional[float] = None
+    height_cm: Optional[float] = None
+    shipping_category: Optional[str] = "Standard"
+    dispatch_location: Optional[str] = None
+    pickup_location: Optional[str] = None
+    # SEO
+    seo_title: Optional[str] = None
+    seo_description: Optional[str] = None
+    seo_slug: Optional[str] = None
+    seo_keywords: Optional[str] = None
+    # Workflow
+    save_as_draft: Optional[bool] = False
+    approval_status: Optional[str] = None
     is_active: Optional[bool] = True
 
 
 class SellerProductUpdateRequest(BaseModel):
     name: Optional[str] = None
     brand: Optional[str] = None
+    sku: Optional[str] = None
+    product_type: Optional[str] = None
+    nari_pehnawa_price: Optional[float] = None
     seller_price: Optional[float] = None
+    selling_price: Optional[float] = None
     delivery_charge: Optional[float] = None
     rto_charge: Optional[float] = None
     handling_fee: Optional[float] = None
+    additional_charges: Optional[float] = None
     price: Optional[float] = None
     original_price: Optional[float] = None
     discount_price: Optional[float] = None
     discount: Optional[int] = None
+    gst_rate: Optional[float] = None
+    hsn_code: Optional[str] = None
+    tax_category: Optional[str] = None
     image: Optional[str] = None
     image_url: Optional[str] = None
     images: Optional[List[str]] = None
     category: Optional[str] = None
     sub_category: Optional[str] = None
     sub_categories: Optional[List[str]] = None
+    storefront_title: Optional[str] = None
+    short_description: Optional[str] = None
     description: Optional[str] = None
+    highlights: Optional[List[str]] = None
+    specifications: Optional[Dict[str, Any]] = None
     stock: Optional[int] = None
     stock_quantity: Optional[int] = None
+    low_stock_threshold: Optional[int] = None
+    reserved_stock: Optional[int] = None
     sizes: Optional[Any] = None
     size_stock: Optional[Dict[str, int]] = None
+    size_pricing: Optional[Dict[str, Any]] = None
+    variants: Optional[List[Dict[str, Any]]] = None
+    colors: Optional[List[str]] = None
+    color_variants: Optional[List[Dict[str, Any]]] = None
     fabric: Optional[str] = None
     color: Optional[str] = None
     pattern: Optional[str] = None
+    fit_type: Optional[str] = None
     sleeve_type: Optional[str] = None
+    occasion: Optional[str] = None
+    wash_care: Optional[str] = None
+    country_of_origin: Optional[str] = None
+    style_tip: Optional[str] = None
     in_stock: Optional[bool] = None
     is_active: Optional[bool] = None
     tags: Optional[List[str]] = None
+    weight_grams: Optional[float] = None
+    length_cm: Optional[float] = None
+    width_cm: Optional[float] = None
+    height_cm: Optional[float] = None
+    shipping_category: Optional[str] = None
+    dispatch_location: Optional[str] = None
+    pickup_location: Optional[str] = None
+    seo_title: Optional[str] = None
+    seo_description: Optional[str] = None
+    seo_slug: Optional[str] = None
+    seo_keywords: Optional[str] = None
+    save_as_draft: Optional[bool] = None
+    approval_status: Optional[str] = None
 
 
 class SellerInquiryCreateRequest(BaseModel):
@@ -1134,19 +1207,23 @@ def get_seller_dashboard_stats(
     low_stock_products = sum(1 for p in seller_products if 0 < int(p.get("stock_quantity") or p.get("stock") or 0) <= 5)
     out_of_stock_products = sum(1 for p in seller_products if not p.get("in_stock", True) or int(p.get("stock_quantity") or p.get("stock") or 0) <= 0)
 
-    # 2. Date filtering
-    now = datetime.now(timezone.utc)
-    if range_filter == "today":
-        start_dt = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # 2. Date filtering (Indian Standard Time - Asia/Kolkata)
+    from app.utils.timezone import ist_day_bounds_utc, now_ist, now_utc, to_ist
+    now = now_utc()
+    current_ist = now_ist()
+    start_dt, _ = ist_day_bounds_utc(range_filter)
+    if start_dt is None:
+        if range_filter == "all":
+            start_dt = datetime(2020, 1, 1, tzinfo=timezone.utc)
+            days_count = 30
+        else:
+            start_dt, _ = ist_day_bounds_utc("7d")
+            days_count = 7
+    elif range_filter == "today":
         days_count = 1
     elif range_filter == "30d":
-        start_dt = now - timedelta(days=30)
         days_count = 30
-    elif range_filter == "all":
-        start_dt = datetime(2020, 1, 1, tzinfo=timezone.utc)
-        days_count = 30
-    else:  # default 7d
-        start_dt = now - timedelta(days=7)
+    else:
         days_count = 7
 
     # 3. Seller orders calculation
@@ -1174,8 +1251,9 @@ def get_seller_dashboard_stats(
 
     daily_buckets = {}
     for d_idx in range(days_count):
-        day_date = (now - timedelta(days=days_count - 1 - d_idx)).strftime("%Y-%m-%d")
-        day_label = (now - timedelta(days=days_count - 1 - d_idx)).strftime("%b %d")
+        day_dt_ist = current_ist - timedelta(days=days_count - 1 - d_idx)
+        day_date = day_dt_ist.strftime("%Y-%m-%d")
+        day_label = day_dt_ist.strftime("%b %d")
         daily_buckets[day_date] = {"date": day_date, "label": day_label, "sales": 0.0, "orders": 0}
 
     for o in all_seller_orders:
@@ -1223,7 +1301,7 @@ def get_seller_dashboard_stats(
             if st not in ["cancelled", "canceled", "failed"]:
                 total_sales_amount += seller_subtotal
 
-            d_str = o_created.strftime("%Y-%m-%d")
+            d_str = (to_ist(o_created) or current_ist).strftime("%Y-%m-%d")
             if d_str in daily_buckets and st not in ["cancelled", "canceled", "failed"]:
                 daily_buckets[d_str]["sales"] += round(seller_subtotal, 2)
                 daily_buckets[d_str]["orders"] += 1
@@ -1834,6 +1912,7 @@ def export_seller_report(
     """
     import csv
     import io
+    from app.utils.timezone import format_ist_csv, now_ist
 
     db = get_database()
     sid = current_user["id"]
@@ -1864,7 +1943,7 @@ def export_seller_report(
             addr = o.get("shipping_address") or {}
             writer.writerow([
                 o.get("order_number", str(o["_id"])),
-                str(o.get("created_at") or "")[:19],
+                format_ist_csv(o.get("created_at")),
                 o.get("status", "pending"),
                 len(seller_items),
                 round(sub, 2),
@@ -1900,7 +1979,7 @@ def export_seller_report(
                 l.get("new_quantity", 0),
                 l.get("delta", 0),
                 l.get("reason", ""),
-                str(l.get("created_at") or "")[:19],
+                format_ist_csv(l.get("created_at")),
             ])
 
     else:  # settlements / finance
@@ -1929,7 +2008,7 @@ def export_seller_report(
             net = round(max(0, sub - comm - ship), 2)
             writer.writerow([
                 o.get("order_number", str(o["_id"])),
-                str(o.get("created_at") or "")[:19],
+                format_ist_csv(o.get("created_at")),
                 o.get("status", "pending"),
                 round(sub, 2),
                 comm,
@@ -1938,7 +2017,7 @@ def export_seller_report(
             ])
 
     csv_data = output.getvalue()
-    filename = f"nari_pehnawa_{report_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"nari_pehnawa_{report_type}_{now_ist().strftime('%Y%m%d_%H%M%S')}.csv"
     return Response(
         content=csv_data,
         media_type="text/csv",
@@ -1968,6 +2047,8 @@ def list_seller_products(
         ]
     }
     query = dict(base_seller_query)
+    query["is_deleted"] = {"$ne": True}
+    query["status"] = {"$ne": "archived"}
 
     if search:
         query["name"] = {"$regex": search.strip(), "$options": "i"}
@@ -1986,65 +2067,339 @@ def list_seller_products(
     }
 
 
+def _resolve_seller_product_warehouse(
+    db,
+    seller: dict,
+    dispatch_location: Optional[str] = None,
+    pickup_location: Optional[str] = None,
+) -> dict:
+    """Resolve matching active warehouse using existing allocation rules without exposing admin controls."""
+    active_whs = list(db["warehouses"].find({"is_active": True}))
+    loc_candidates = [
+        (pickup_location or "").strip(),
+        (dispatch_location or "").strip(),
+        str(seller.get("pickup_location") or "").strip(),
+        str((seller.get("warehouse") or {}).get("pickup_location") or "").strip(),
+        str(seller.get("city") or "").strip(),
+        str(seller.get("pincode") or "").strip(),
+    ]
+    loc_candidates = [c for c in loc_candidates if c]
+
+    for cand in loc_candidates:
+        c_low = cand.lower()
+        c_digits = "".join(filter(str.isdigit, cand))
+        # Exact pickup_location match
+        matched = next((w for w in active_whs if str(w.get("pickup_location") or "").strip().lower() == c_low), None)
+        if matched:
+            return {
+                "matched": True,
+                "match_rule": "pickup_location_match",
+                "warehouse_id": str(matched["_id"]),
+                "warehouse_name": matched.get("name") or matched.get("pickup_location"),
+                "pickup_location": matched.get("pickup_location"),
+                "city": matched.get("city"),
+                "state": matched.get("state"),
+                "pincode": matched.get("pincode"),
+                "warning": None,
+            }
+        # Pincode match
+        if len(c_digits) == 6:
+            matched = next((w for w in active_whs if str(w.get("pincode") or "").strip() == c_digits), None)
+            if matched:
+                return {
+                    "matched": True,
+                    "match_rule": "pincode_match",
+                    "warehouse_id": str(matched["_id"]),
+                    "warehouse_name": matched.get("name") or matched.get("pickup_location"),
+                    "pickup_location": matched.get("pickup_location"),
+                    "city": matched.get("city"),
+                    "state": matched.get("state"),
+                    "pincode": matched.get("pincode"),
+                    "warning": None,
+                }
+        # City match
+        matched = next((w for w in active_whs if str(w.get("city") or "").strip().lower() == c_low), None)
+        if matched:
+            return {
+                "matched": True,
+                "match_rule": "city_match",
+                "warehouse_id": str(matched["_id"]),
+                "warehouse_name": matched.get("name") or matched.get("pickup_location"),
+                "pickup_location": matched.get("pickup_location"),
+                "city": matched.get("city"),
+                "state": matched.get("state"),
+                "pincode": matched.get("pincode"),
+                "warning": None,
+            }
+
+    # Seller's own registered warehouse fallback
+    s_wh = seller.get("warehouse") or {}
+    if seller.get("pickup_location") or s_wh.get("pickup_location"):
+        if active_whs:
+            default_wh = next((w for w in active_whs if w.get("is_default")), active_whs[0])
+            return {
+                "matched": True,
+                "match_rule": "configured_allocation_default",
+                "warehouse_id": str(default_wh["_id"]),
+                "warehouse_name": default_wh.get("name") or default_wh.get("pickup_location"),
+                "pickup_location": seller.get("pickup_location") or s_wh.get("pickup_location") or default_wh.get("pickup_location"),
+                "city": s_wh.get("city") or seller.get("city") or default_wh.get("city"),
+                "state": s_wh.get("state") or seller.get("state") or default_wh.get("state"),
+                "pincode": s_wh.get("pincode") or seller.get("pincode") or default_wh.get("pincode"),
+                "warning": (
+                    f"No active central warehouse matched '{dispatch_location or pickup_location or seller.get('city', '')}'. "
+                    "Using your registered seller pickup hub / default allocation rule."
+                ) if (dispatch_location or pickup_location) else None,
+            }
+        return {
+            "matched": False,
+            "match_rule": "seller_hub_unverified",
+            "warehouse_id": None,
+            "warehouse_name": s_wh.get("warehouse_name") or f"{seller.get('shop_name', 'Seller')} Hub",
+            "pickup_location": seller.get("pickup_location") or s_wh.get("pickup_location"),
+            "city": s_wh.get("city") or seller.get("city"),
+            "state": s_wh.get("state") or seller.get("state"),
+            "pincode": s_wh.get("pincode") or seller.get("pincode"),
+            "warning": "No active central warehouse matched this pickup location. Please verify your dispatch location with Admin.",
+        }
+
+    return {
+        "matched": False,
+        "match_rule": "none",
+        "warehouse_id": None,
+        "warehouse_name": None,
+        "pickup_location": None,
+        "city": None,
+        "state": None,
+        "pincode": None,
+        "warning": "No matching warehouse found for this dispatch location. Orders may require manual warehouse assignment.",
+    }
+
+
+def _normalize_variants_and_pricing(
+    variants_raw: Optional[List[Dict[str, Any]]],
+    size_pricing_raw: Optional[Dict[str, Any]],
+    sizes_raw: Any,
+    size_stock_raw: Optional[Dict[str, int]],
+    base_nari_price: float,
+    base_selling_price: float,
+    base_mrp: Optional[float],
+    base_sku: str,
+):
+    """Build normalized variants, size_pricing, sizes, size_stock, colors, color_variants, and aggregate stock."""
+    clean_variants: List[Dict[str, Any]] = []
+    size_pricing_map: Dict[str, Dict[str, Any]] = {}
+    size_stock_map: Dict[str, int] = dict(size_stock_raw or {})
+    parsed_sizes: List[str] = []
+    colors_set: List[str] = []
+
+    if isinstance(variants_raw, list) and len(variants_raw) > 0:
+        for idx, v in enumerate(variants_raw):
+            if not isinstance(v, dict):
+                continue
+            sz = str(v.get("size") or "Free Size").strip()
+            col = str(v.get("color") or "").strip()
+            mat = str(v.get("material") or "").strip()
+            des = str(v.get("design") or "").strip()
+            np_price = float(v.get("nari_pehnawa_price") if v.get("nari_pehnawa_price") is not None else base_nari_price)
+            sp_price = float(v.get("selling_price") if v.get("selling_price") is not None else base_selling_price)
+            v_mrp = float(v.get("mrp")) if v.get("mrp") is not None and float(v.get("mrp")) > 0 else base_mrp
+            v_stock = max(0, int(v.get("stock") if v.get("stock") is not None else 0))
+            if np_price < 0 or sp_price <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Variant '{col + ' - ' if col else ''}{sz}' must have valid Nari Pahanwa Price (>= 0) and Selling Price (> 0).",
+                )
+            v_sku = str(v.get("sku") or f"{base_sku}-{sz.upper().replace(' ', '')}" + (f"-{col.upper()[:3]}" if col else "") + f"-{idx+1}")
+            clean_variants.append({
+                "id": str(v.get("id") or f"var-{idx+1}"),
+                "size": sz,
+                "color": col or None,
+                "material": mat or None,
+                "design": des or None,
+                "sku": v_sku,
+                "nari_pehnawa_price": round(np_price, 2),
+                "selling_price": round(sp_price, 2),
+                "mrp": round(v_mrp, 2) if v_mrp else None,
+                "stock": v_stock,
+                "image": v.get("image"),
+                "images": v.get("images") or [],
+            })
+            if sz not in parsed_sizes:
+                parsed_sizes.append(sz)
+            size_stock_map[sz] = size_stock_map.get(sz, 0) + v_stock if col or mat or des else v_stock
+            if sz not in size_pricing_map:
+                size_pricing_map[sz] = {
+                    "nari_pehnawa_price": round(np_price, 2),
+                    "selling_price": round(sp_price, 2),
+                    "mrp": round(v_mrp, 2) if v_mrp else None,
+                    "stock": v_stock,
+                    "sku": v_sku,
+                }
+            else:
+                size_pricing_map[sz]["stock"] = size_stock_map[sz]
+            if col and col not in colors_set:
+                colors_set.append(col)
+
+    elif isinstance(size_pricing_raw, dict) and len(size_pricing_raw) > 0:
+        for idx, (sz, sp_obj) in enumerate(size_pricing_raw.items()):
+            sz_clean = str(sz).strip()
+            if not sz_clean or not isinstance(sp_obj, dict):
+                continue
+            np_price = float(sp_obj.get("nari_pehnawa_price") if sp_obj.get("nari_pehnawa_price") is not None else base_nari_price)
+            sp_price = float(sp_obj.get("selling_price") if sp_obj.get("selling_price") is not None else base_selling_price)
+            v_mrp = float(sp_obj.get("mrp")) if sp_obj.get("mrp") is not None and float(sp_obj.get("mrp")) > 0 else base_mrp
+            v_stock = max(0, int(sp_obj.get("stock") if sp_obj.get("stock") is not None else size_stock_map.get(sz_clean, 0)))
+            if np_price < 0 or sp_price <= 0:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Size '{sz_clean}' must have valid Nari Pahanwa Price (>= 0) and Selling Price (> 0).",
+                )
+            v_sku = str(sp_obj.get("sku") or f"{base_sku}-{sz_clean.upper().replace(' ', '')}")
+            parsed_sizes.append(sz_clean)
+            size_stock_map[sz_clean] = v_stock
+            size_pricing_map[sz_clean] = {
+                "nari_pehnawa_price": round(np_price, 2),
+                "selling_price": round(sp_price, 2),
+                "mrp": round(v_mrp, 2) if v_mrp else None,
+                "stock": v_stock,
+                "sku": v_sku,
+            }
+            clean_variants.append({
+                "id": f"var-{idx+1}",
+                "size": sz_clean,
+                "color": None,
+                "material": None,
+                "design": None,
+                "sku": v_sku,
+                "nari_pehnawa_price": round(np_price, 2),
+                "selling_price": round(sp_price, 2),
+                "mrp": round(v_mrp, 2) if v_mrp else None,
+                "stock": v_stock,
+                "image": None,
+                "images": [],
+            })
+    else:
+        # Legacy sizes / size_stock fallback
+        if isinstance(sizes_raw, list):
+            for s in sizes_raw:
+                if isinstance(s, dict):
+                    sz_name = str(s.get("size", "")).strip()
+                    sz_qty = max(0, int(s.get("stock", 0)))
+                    if sz_name:
+                        parsed_sizes.append(sz_name)
+                        size_stock_map[sz_name] = sz_qty
+                elif isinstance(s, str) and s.strip():
+                    parsed_sizes.append(s.strip())
+        elif isinstance(sizes_raw, str):
+            parsed_sizes = [x.strip() for x in sizes_raw.split(",") if x.strip()]
+
+    # Recompute exact aggregate stock from variants/size_stock
+    if clean_variants:
+        total_stock = sum(v["stock"] for v in clean_variants)
+        # Re-sum size_stock accurately across multi-dimensional variants
+        recomputed_size_stock: Dict[str, int] = {}
+        for v in clean_variants:
+            recomputed_size_stock[v["size"]] = recomputed_size_stock.get(v["size"], 0) + v["stock"]
+        size_stock_map = recomputed_size_stock
+    elif size_stock_map:
+        total_stock = sum(max(0, int(q)) for q in size_stock_map.values())
+    else:
+        total_stock = None
+
+    return {
+        "variants": clean_variants,
+        "size_pricing": size_pricing_map,
+        "sizes": parsed_sizes,
+        "size_stock": size_stock_map,
+        "colors": colors_set,
+        "total_stock": total_stock,
+    }
+
+
+@router.get("/warehouse/match")
+def match_seller_warehouse(
+    dispatch_location: Optional[str] = None,
+    pickup_location: Optional[str] = None,
+    current_user: dict = Depends(require_seller),
+):
+    """Preview automatic warehouse assignment for a seller's product dispatch/pickup location."""
+    db = get_database()
+    seller = db["sellers"].find_one({"_id": ObjectId(current_user["id"])})
+    if not seller:
+        raise HTTPException(status_code=404, detail="Seller not found.")
+    return _resolve_seller_product_warehouse(
+        db, seller, dispatch_location=dispatch_location, pickup_location=pickup_location
+    )
+
+
 @router.post("/products", status_code=status.HTTP_201_CREATED)
 def create_seller_product(
     payload: SellerProductCreateRequest,
     current_user: dict = Depends(require_seller),
 ):
     """
-    Add a new product by the seller.
-    Product is immediately registered in the central Nari Pehnawa product catalog!
+    Add a new product by the seller (Draft or Pending Admin Approval).
+    Maintains separate Nari Pahanwa Price & Selling Price, size/variant pricing & stock,
+    storefront fields, SEO, and automatic warehouse assignment.
     """
     db = get_database()
     seller = db["sellers"].find_one({"_id": ObjectId(current_user["id"])})
     if not seller:
         raise HTTPException(status_code=404, detail="Seller not found.")
 
-    now = datetime.now(timezone.utc)
+    now = now_utc()
 
     main_image = payload.image or payload.image_url or (payload.images[0] if payload.images else "/placeholder.png")
     all_images = payload.images or ([main_image] if main_image else [])
 
-    # Process sizes and size_stock
-    parsed_sizes = []
-    size_stock_map = payload.size_stock or {}
-    total_qty = payload.stock if payload.stock is not None else (payload.stock_quantity or 10)
-
-    if payload.sizes:
-        if isinstance(payload.sizes, list):
-            for s in payload.sizes:
-                if isinstance(s, dict):
-                    sz_name = str(s.get("size", "")).strip()
-                    sz_qty = int(s.get("stock", 0))
-                    if sz_name:
-                        parsed_sizes.append(sz_name)
-                        size_stock_map[sz_name] = sz_qty
-                elif isinstance(s, str) and s.strip():
-                    parsed_sizes.append(s.strip())
-        elif isinstance(payload.sizes, str):
-            parsed_sizes = [x.strip() for x in payload.sizes.split(",") if x.strip()]
-
-    if not parsed_sizes:
-        parsed_sizes = ["Free Size"]
-    if size_stock_map:
-        total_qty = sum(size_stock_map.values())
-
-    # ── Advanced Marketplace Pricing Formula (Meesho / Flipkart / Amazon Model) ──
-    # Formula: Customer Price = Seller Payout + Delivery Charge + RTO Charge + 10 Extra
+    # Separate Nari Pahanwa Price (seller_price) & Selling Price (price)
     shipping_fee = float(payload.delivery_charge if payload.delivery_charge is not None else 50.0)
     rto_fee = float(payload.rto_charge if payload.rto_charge is not None else 35.0)
     extra_handling = float(payload.handling_fee if payload.handling_fee is not None else 10.0)
+    additional_charges = float(payload.additional_charges or 0.0)
 
-    if payload.seller_price and payload.seller_price > 0:
-        seller_payout = float(payload.seller_price)
-        calculated_customer_price = round(seller_payout + shipping_fee + rto_fee + extra_handling, 2)
-    elif payload.price and payload.price > 0:
-        # If seller only passed final price, deduce base seller payout
-        calculated_customer_price = float(payload.price)
-        seller_payout = max(0.0, round(calculated_customer_price - (shipping_fee + rto_fee + extra_handling), 2))
+    explicit_nari = payload.nari_pehnawa_price if payload.nari_pehnawa_price is not None else payload.seller_price
+    explicit_selling = payload.selling_price if payload.selling_price is not None else payload.price
+
+    if explicit_nari is not None and float(explicit_nari) >= 0:
+        seller_payout = float(explicit_nari)
+    elif explicit_selling is not None and float(explicit_selling) > 0:
+        seller_payout = max(0.0, round(float(explicit_selling) - (shipping_fee + rto_fee + extra_handling + additional_charges), 2))
     else:
         seller_payout = 499.0
-        calculated_customer_price = round(seller_payout + shipping_fee + rto_fee + extra_handling, 2)
+
+    if explicit_selling is not None and float(explicit_selling) > 0:
+        calculated_customer_price = float(explicit_selling)
+    else:
+        calculated_customer_price = round(seller_payout + shipping_fee + rto_fee + extra_handling + additional_charges, 2)
+
+    base_sku = (payload.sku or "").strip() or f"NP-{re.sub(r'[^A-Z0-9]', '', (payload.name or 'ITEM').upper())[:5]}-{str(seller['_id'])[-4:].upper()}"
+
+    norm = _normalize_variants_and_pricing(
+        variants_raw=payload.variants,
+        size_pricing_raw=payload.size_pricing,
+        sizes_raw=payload.sizes,
+        size_stock_raw=payload.size_stock,
+        base_nari_price=seller_payout,
+        base_selling_price=calculated_customer_price,
+        base_mrp=payload.original_price,
+        base_sku=base_sku,
+    )
+
+    parsed_sizes = norm["sizes"] or ["Free Size"]
+    size_stock_map = norm["size_stock"]
+    if norm["total_stock"] is not None:
+        total_qty = norm["total_stock"]
+    else:
+        total_qty = payload.stock if payload.stock is not None else (payload.stock_quantity or 0)
+
+    if norm["variants"]:
+        min_variant = min(norm["variants"], key=lambda x: x["selling_price"])
+        if explicit_selling is None:
+            calculated_customer_price = min_variant["selling_price"]
+        if explicit_nari is None:
+            seller_payout = min_variant["nari_pehnawa_price"]
 
     curr_price = float(payload.discount_price if (payload.discount_price and payload.discount_price < calculated_customer_price) else calculated_customer_price)
     orig_price = float(payload.original_price if (payload.original_price and payload.original_price > curr_price) else round(curr_price * 1.35, 2))
@@ -2060,47 +2415,105 @@ def create_seller_product(
     elif raw_sub:
         clean_subs = [str(s).strip() for s in str(raw_sub).split(",") if str(s).strip()]
 
-    # Ensure warehouse & pickup_location are fully initialized and auto-selected
-    pickup_nickname = seller.get("pickup_location")
+    pickup_nickname = (payload.pickup_location or "").strip() or seller.get("pickup_location")
     wh_data = seller.get("warehouse")
     if not pickup_nickname or not wh_data:
         shop_clean = re.sub(r"[^a-zA-Z0-9]", "_", seller.get("shop_name", "SELLER")).upper()[:12].strip("_")
         code_part = seller.get("seller_code", "").replace("NP-SEL-", "") or str(seller["_id"])[-5:].upper()
-        pickup_nickname = f"NP_{shop_clean}_{code_part}"[:36]
-        wh_data = {
-            "pickup_location": pickup_nickname,
-            "warehouse_name": f"{seller.get('shop_name', 'My Shop')} Primary Warehouse",
-            "contact_name": seller.get("name") or "Warehouse Manager",
-            "contact_phone": seller.get("phone") or "9876543210",
-            "contact_email": seller.get("email") or "support@naripehnawa.com",
-            "address_line1": seller.get("address") or f"{seller.get('city', 'Sultanpur')}, {seller.get('state', 'Uttar Pradesh')}",
-            "address_2": "",
-            "city": seller.get("city") or "Sultanpur",
-            "state": seller.get("state") or "Uttar Pradesh",
-            "pincode": seller.get("pincode") or "228151",
-            "country": "India",
-            "is_synced_shiprocket": False,
-            "created_at": now,
-            "updated_at": now,
-        }
-        db["sellers"].update_one(
-            {"_id": seller["_id"]},
-            {"$set": {"pickup_location": pickup_nickname, "warehouse": wh_data}}
-        )
+        pickup_nickname = pickup_nickname or f"NP_{shop_clean}_{code_part}"[:36]
+        if not wh_data:
+            wh_data = {
+                "pickup_location": pickup_nickname,
+                "warehouse_name": f"{seller.get('shop_name', 'My Shop')} Primary Warehouse",
+                "contact_name": seller.get("name") or "Warehouse Manager",
+                "contact_phone": seller.get("phone") or "9876543210",
+                "contact_email": seller.get("email") or "support@naripehnawa.com",
+                "address_line1": seller.get("address") or f"{seller.get('city', 'Sultanpur')}, {seller.get('state', 'Uttar Pradesh')}",
+                "address_2": "",
+                "city": seller.get("city") or "Sultanpur",
+                "state": seller.get("state") or "Uttar Pradesh",
+                "pincode": seller.get("pincode") or "228151",
+                "country": "India",
+                "is_synced_shiprocket": False,
+                "created_at": now,
+                "updated_at": now,
+            }
+            db["sellers"].update_one(
+                {"_id": seller["_id"]},
+                {"$set": {"pickup_location": pickup_nickname, "warehouse": wh_data}},
+            )
+
+    wh_match = _resolve_seller_product_warehouse(
+        db,
+        seller,
+        dispatch_location=payload.dispatch_location,
+        pickup_location=pickup_nickname,
+    )
+    resolved_pickup = wh_match.get("pickup_location") or pickup_nickname
+
+    # Security: Seller can only save as 'draft' or submit as 'pending' (never 'approved')
+    is_draft = bool(payload.save_as_draft) or (str(payload.approval_status or "").lower() == "draft")
+    target_approval_status = "draft" if is_draft else "pending"
+    target_remarks = (
+        "Saved as Draft by seller. Submit for Admin Approval when ready."
+        if is_draft
+        else "Awaiting Admin Verification (24-48 business hours)"
+    )
+
+    highlights_list = payload.highlights if (payload.highlights and len(payload.highlights) > 0) else [
+        f"100% Genuine Ethnic Wear from {seller.get('shop_name')}",
+        "Packed securely in official Nari Pehnawa packaging",
+        "Dispatched within 24-48 business hours",
+    ]
+
+    merged_colors = list(dict.fromkeys((payload.colors or []) + norm["colors"] + ([payload.color] if payload.color else [])))
+    seo_slug = (payload.seo_slug or "").strip() or re.sub(r"[^a-z0-9]+", "-", payload.name.lower()).strip("-")
+
+    color_variants = payload.color_variants or []
+    if not color_variants and norm["variants"] and norm["colors"]:
+        for col in norm["colors"]:
+            col_vars = [v for v in norm["variants"] if (v.get("color") or "").lower() == col.lower()]
+            col_size_stock = {v["size"]: v["stock"] for v in col_vars}
+            col_imgs = next((v.get("images") for v in col_vars if v.get("images")), []) or all_images
+            color_variants.append({
+                "color_name": col,
+                "color_code": "#b89146",
+                "image": col_imgs[0] if col_imgs else main_image,
+                "images": col_imgs,
+                "size_stock": col_size_stock,
+            })
+
+    gst_rate = float(payload.gst_rate if payload.gst_rate is not None else 5.0)
+    applicable_tax = round((curr_price * gst_rate) / (100.0 + gst_rate), 2) if gst_rate > 0 else 0.0
 
     prod_doc = {
         "name": payload.name.strip(),
+        "storefront_title": (payload.storefront_title or payload.name).strip(),
         "brand": payload.brand.strip() if payload.brand else (seller.get("shop_name") or "Nari Pehnawa"),
-        "seller_price": seller_payout,
+        "sku": base_sku,
+        "product_type": payload.product_type or payload.category,
+        "nari_pehnawa_price": round(seller_payout, 2),
+        "seller_price": round(seller_payout, 2),
+        "selling_price": round(curr_price, 2),
         "delivery_charge": shipping_fee,
         "rto_charge": rto_fee,
         "handling_fee": extra_handling,
+        "additional_charges": additional_charges,
+        "gst_rate": gst_rate,
+        "hsn_code": payload.hsn_code,
+        "tax_category": payload.tax_category or f"GST {int(gst_rate)}%",
+        "applicable_tax": applicable_tax,
         "marketplace_breakdown": {
-            "seller_payout": seller_payout,
+            "nari_pehnawa_price": round(seller_payout, 2),
+            "seller_payout": round(seller_payout, 2),
+            "selling_price": round(curr_price, 2),
             "forward_shipping": shipping_fee,
             "rto_protection": rto_fee,
             "packaging_and_handling": extra_handling,
-            "total_markup": round(shipping_fee + rto_fee + extra_handling, 2),
+            "additional_charges": additional_charges,
+            "gst_rate": gst_rate,
+            "applicable_tax": applicable_tax,
+            "total_markup": round(shipping_fee + rto_fee + extra_handling + additional_charges, 2),
         },
         "price": curr_price,
         "original_price": orig_price,
@@ -2112,35 +2525,53 @@ def create_seller_product(
         "category": payload.category.strip(),
         "sub_category": ", ".join(clean_subs) if clean_subs else (raw_sub.strip() if raw_sub else ""),
         "sub_categories": clean_subs,
+        "short_description": (payload.short_description or "").strip(),
         "description": payload.description or "",
-        "highlights": [
-            f"100% Genuine Ethnic Wear from {seller.get('shop_name')}",
-            "Packed securely in official Nari Pehnawa packaging",
-            "Dispatched within 24-48 business hours",
-        ],
+        "highlights": highlights_list,
+        "specifications": payload.specifications or {},
         "sizes": parsed_sizes,
         "size_stock": size_stock_map,
+        "size_pricing": norm["size_pricing"],
+        "variants": norm["variants"],
+        "colors": merged_colors,
+        "color_variants": color_variants,
         "stock": total_qty,
         "stock_quantity": total_qty,
+        "low_stock_threshold": int(payload.low_stock_threshold if payload.low_stock_threshold is not None else 5),
+        "reserved_stock": int(payload.reserved_stock or 0),
         "in_stock": total_qty > 0,
-        "is_active": False,  # Kept inactive until Admin approval
+        "is_active": False,
         "is_approved": False,
-        "approval_status": "pending",  # pending | approved | rejected
-        "approval_remarks": "Awaiting Admin Verification (24-48 business hours)",
+        "approval_status": target_approval_status,
+        "approval_remarks": target_remarks,
         "fabric": payload.fabric,
-        "color": payload.color,
+        "color": payload.color or (merged_colors[0] if merged_colors else None),
         "pattern": payload.pattern,
+        "fit_type": payload.fit_type,
         "sleeve_type": payload.sleeve_type,
         "occasion": payload.occasion or "Festive & Party",
         "wash_care": payload.wash_care or "Dry Clean Recommended",
+        "country_of_origin": payload.country_of_origin or "India",
+        "style_tip": payload.style_tip,
         "tags": payload.tags or [],
+        "weight_grams": payload.weight_grams,
+        "length_cm": payload.length_cm,
+        "width_cm": payload.width_cm,
+        "height_cm": payload.height_cm,
+        "shipping_category": payload.shipping_category or "Standard",
+        "dispatch_location": payload.dispatch_location or seller.get("city"),
+        "pickup_location": resolved_pickup,
+        "assigned_warehouse": wh_match,
+        "seller_warehouse": wh_data,
+        "seo_title": payload.seo_title or payload.name.strip(),
+        "seo_description": payload.seo_description or (payload.short_description or payload.description or "")[:160],
+        "seo_slug": seo_slug,
+        "seo_keywords": payload.seo_keywords or "",
         "is_returnable": True,
         "return_policy": "Easy 15-Day Returns",
         "seller_id": str(seller["_id"]),
         "seller_name": seller.get("shop_name"),
         "seller_city": seller.get("city"),
-        "pickup_location": pickup_nickname,
-        "seller_warehouse": wh_data,
         "created_at": now,
         "updated_at": now,
     }
@@ -2149,15 +2580,20 @@ def create_seller_product(
     prod_id = str(res.inserted_id)
     prod_doc["id"] = prod_id
 
-    # Invalidate public products cache
     try:
         clear_api_cache()
     except Exception:
         pass
 
+    msg = (
+        f"Product '{payload.name}' saved as draft."
+        if is_draft
+        else f"Product '{payload.name}' submitted successfully! It is under review and will go live once verified by Admin."
+    )
     return {
-        "message": f"Product '{payload.name}' submitted successfully! It is under review and will go live once verified by Admin.",
+        "message": msg,
         "product": serialize_doc(prod_doc),
+        "warehouse": wh_match,
     }
 
 
@@ -2180,7 +2616,11 @@ def update_seller_product(
         raise HTTPException(status_code=404, detail="Product not found or unauthorized.")
 
     update_fields = {k: v for k, v in payload.model_dump().items() if v is not None}
-    update_fields["updated_at"] = datetime.now(timezone.utc)
+    update_fields["updated_at"] = now_utc()
+
+    # Never allow seller to self-approve or tamper with approval flags directly
+    save_as_draft = update_fields.pop("save_as_draft", None)
+    requested_status = str(update_fields.pop("approval_status", "") or "").lower()
 
     seller = db["sellers"].find_one({"_id": ObjectId(current_user["id"])})
     if seller:
@@ -2188,26 +2628,63 @@ def update_seller_product(
             update_fields["pickup_location"] = seller["pickup_location"]
         if not prod.get("seller_warehouse") and seller.get("warehouse"):
             update_fields["seller_warehouse"] = seller["warehouse"]
+        wh_match = _resolve_seller_product_warehouse(
+            db,
+            seller,
+            dispatch_location=update_fields.get("dispatch_location") or prod.get("dispatch_location"),
+            pickup_location=update_fields.get("pickup_location") or prod.get("pickup_location"),
+        )
+        update_fields["assigned_warehouse"] = wh_match
+        if wh_match.get("pickup_location"):
+            update_fields["pickup_location"] = wh_match["pickup_location"]
 
-    if "sizes" in update_fields and isinstance(update_fields["sizes"], list):
-        parsed_sizes = []
-        size_stock_map = update_fields.get("size_stock") or {}
-        for s in update_fields["sizes"]:
-            if isinstance(s, dict):
-                sz_name = str(s.get("size", "")).strip()
-                sz_qty = int(s.get("stock", 0))
-                if sz_name:
-                    parsed_sizes.append(sz_name)
-                    size_stock_map[sz_name] = sz_qty
-            elif isinstance(s, str) and s.strip():
-                parsed_sizes.append(s.strip())
-        if parsed_sizes:
-            update_fields["sizes"] = parsed_sizes
-            update_fields["size_stock"] = size_stock_map
-            if size_stock_map:
-                update_fields["stock"] = sum(size_stock_map.values())
-                update_fields["stock_quantity"] = sum(size_stock_map.values())
-                update_fields["in_stock"] = update_fields["stock"] > 0
+    # Separate Nari Pahanwa Price & Selling Price handling
+    cur_shipping = float(update_fields.get("delivery_charge", prod.get("delivery_charge", 50.0)))
+    cur_rto = float(update_fields.get("rto_charge", prod.get("rto_charge", 35.0)))
+    cur_handling = float(update_fields.get("handling_fee", prod.get("handling_fee", 10.0)))
+    cur_additional = float(update_fields.get("additional_charges", prod.get("additional_charges", 0.0)))
+
+    if "nari_pehnawa_price" in update_fields and "seller_price" not in update_fields:
+        update_fields["seller_price"] = update_fields["nari_pehnawa_price"]
+    elif "seller_price" in update_fields and "nari_pehnawa_price" not in update_fields:
+        update_fields["nari_pehnawa_price"] = update_fields["seller_price"]
+
+    if "selling_price" in update_fields and "price" not in update_fields:
+        update_fields["price"] = update_fields["selling_price"]
+    elif "price" in update_fields and "selling_price" not in update_fields:
+        update_fields["selling_price"] = update_fields["price"]
+
+    base_nari = float(update_fields.get("nari_pehnawa_price", prod.get("nari_pehnawa_price", prod.get("seller_price", 0))))
+    base_selling = float(update_fields.get("selling_price", prod.get("selling_price", prod.get("price", 0))))
+    base_mrp = update_fields.get("original_price", prod.get("original_price"))
+    base_sku = str(update_fields.get("sku") or prod.get("sku") or f"NP-{product_id[-6:].upper()}")
+
+    if any(k in update_fields for k in ["variants", "size_pricing", "sizes", "size_stock"]):
+        norm = _normalize_variants_and_pricing(
+            variants_raw=update_fields.get("variants") if "variants" in update_fields else prod.get("variants"),
+            size_pricing_raw=update_fields.get("size_pricing") if "size_pricing" in update_fields else prod.get("size_pricing"),
+            sizes_raw=update_fields.get("sizes") if "sizes" in update_fields else prod.get("sizes"),
+            size_stock_raw=update_fields.get("size_stock") if "size_stock" in update_fields else prod.get("size_stock"),
+            base_nari_price=base_nari,
+            base_selling_price=base_selling if base_selling > 0 else round(base_nari + cur_shipping + cur_rto + cur_handling + cur_additional, 2),
+            base_mrp=base_mrp,
+            base_sku=base_sku,
+        )
+        if norm["variants"]:
+            update_fields["variants"] = norm["variants"]
+        if norm["size_pricing"]:
+            update_fields["size_pricing"] = norm["size_pricing"]
+        if norm["sizes"]:
+            update_fields["sizes"] = norm["sizes"]
+        if norm["size_stock"]:
+            update_fields["size_stock"] = norm["size_stock"]
+        if norm["colors"]:
+            existing_colors = update_fields.get("colors") or prod.get("colors") or []
+            update_fields["colors"] = list(dict.fromkeys(list(existing_colors) + norm["colors"]))
+        if norm["total_stock"] is not None:
+            update_fields["stock"] = norm["total_stock"]
+            update_fields["stock_quantity"] = norm["total_stock"]
+            update_fields["in_stock"] = norm["total_stock"] > 0
 
     if "sub_categories" in update_fields or "sub_category" in update_fields:
         raw_subs = update_fields.get("sub_categories")
@@ -2221,31 +2698,51 @@ def update_seller_product(
         update_fields["sub_category"] = ", ".join(clean_subs) if clean_subs else (raw_sub if raw_sub is not None else "")
 
     if "stock_quantity" in update_fields:
+        update_fields["stock"] = int(update_fields["stock_quantity"])
         update_fields["in_stock"] = int(update_fields["stock_quantity"]) > 0
+    elif "stock" in update_fields:
+        update_fields["stock_quantity"] = int(update_fields["stock"])
+        update_fields["in_stock"] = int(update_fields["stock"]) > 0
 
-    if any(k in update_fields for k in ["seller_price", "delivery_charge", "rto_charge", "handling_fee"]):
-        cur_seller_price = float(update_fields.get("seller_price", prod.get("seller_price", prod.get("price", 0))))
-        cur_shipping = float(update_fields.get("delivery_charge", prod.get("delivery_charge", 50.0)))
-        cur_rto = float(update_fields.get("rto_charge", prod.get("rto_charge", 35.0)))
-        cur_handling = float(update_fields.get("handling_fee", prod.get("handling_fee", 10.0)))
-
-        computed_price = round(cur_seller_price + cur_shipping + cur_rto + cur_handling, 2)
-        if "price" not in update_fields:
-            update_fields["price"] = computed_price
+    if any(k in update_fields for k in ["seller_price", "nari_pehnawa_price", "selling_price", "price", "delivery_charge", "rto_charge", "handling_fee", "additional_charges", "gst_rate"]):
+        cur_seller_price = float(update_fields.get("nari_pehnawa_price", update_fields.get("seller_price", prod.get("seller_price", prod.get("price", 0)))))
+        cur_selling_price = float(update_fields.get("selling_price", update_fields.get("price", prod.get("selling_price", prod.get("price", 0)))))
+        if cur_selling_price <= 0:
+            cur_selling_price = round(cur_seller_price + cur_shipping + cur_rto + cur_handling + cur_additional, 2)
+        update_fields["price"] = cur_selling_price
+        update_fields["selling_price"] = cur_selling_price
+        gst_rate = float(update_fields.get("gst_rate", prod.get("gst_rate", 5.0)))
+        applicable_tax = round((cur_selling_price * gst_rate) / (100.0 + gst_rate), 2) if gst_rate > 0 else 0.0
+        update_fields["applicable_tax"] = applicable_tax
 
         update_fields["marketplace_breakdown"] = {
+            "nari_pehnawa_price": cur_seller_price,
             "seller_payout": cur_seller_price,
+            "selling_price": cur_selling_price,
             "forward_shipping": cur_shipping,
             "rto_protection": cur_rto,
             "packaging_and_handling": cur_handling,
-            "total_markup": round(cur_shipping + cur_rto + cur_handling, 2),
+            "additional_charges": cur_additional,
+            "gst_rate": gst_rate,
+            "applicable_tax": applicable_tax,
+            "total_markup": round(cur_shipping + cur_rto + cur_handling + cur_additional, 2),
         }
 
-    # Any update to product by seller requires Admin verification before going live
+    if "images" in update_fields and update_fields["images"]:
+        if "image" not in update_fields:
+            update_fields["image"] = update_fields["images"][0]
+            update_fields["image_url"] = update_fields["images"][0]
+
+    # Draft vs Pending submission (never allow self-approval)
+    is_draft = bool(save_as_draft) or (requested_status == "draft")
     update_fields["is_approved"] = False
     update_fields["is_active"] = False
-    update_fields["approval_status"] = "pending"
-    update_fields["approval_remarks"] = "Product details edited by seller. Awaiting Admin verification."
+    update_fields["approval_status"] = "draft" if is_draft else "pending"
+    update_fields["approval_remarks"] = (
+        "Saved as Draft by seller. Submit for Admin Approval when ready."
+        if is_draft
+        else "Product details edited by seller. Awaiting Admin verification."
+    )
 
     db["products"].update_one({"_id": ObjectId(product_id)}, {"$set": update_fields})
 
@@ -2258,39 +2755,123 @@ def update_seller_product(
     return {"message": "Product updated successfully.", "product": serialize_doc(updated)}
 
 
+@router.post("/products/{product_id}/submit")
+def submit_seller_product_for_approval(
+    product_id: str,
+    current_user: dict = Depends(require_seller),
+):
+    """Submit a draft/rejected seller product for Admin approval."""
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID.")
+
+    db = get_database()
+    prod = db["products"].find_one({
+        "_id": ObjectId(product_id),
+        "seller_id": current_user["id"],
+    })
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found or unauthorized.")
+
+    db["products"].update_one(
+        {"_id": ObjectId(product_id)},
+        {"$set": {
+            "approval_status": "pending",
+            "is_approved": False,
+            "is_active": False,
+            "approval_remarks": "Submitted by seller for Admin approval.",
+            "updated_at": now_utc(),
+        }},
+    )
+    updated = db["products"].find_one({"_id": ObjectId(product_id)})
+    return {"message": "Product submitted for Admin approval.", "product": serialize_doc(updated)}
+
+
+@router.get("/products/{product_id}")
+def get_seller_product(
+    product_id: str,
+    current_user: dict = Depends(require_seller),
+):
+    """Fetch single product details for seller view or edit form"""
+    if not ObjectId.is_valid(product_id):
+        raise HTTPException(status_code=400, detail="Invalid product ID.")
+
+    db = get_database()
+    prod = db["products"].find_one({"_id": ObjectId(product_id)})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found.")
+
+    is_admin = current_user.get("role") in ("admin", "super_admin") or current_user.get("is_admin")
+    if not is_admin:
+        seller_id = str(current_user.get("id") or current_user.get("_id") or "")
+        prod_seller_id = str(prod.get("seller_id") or "")
+        if prod_seller_id != seller_id:
+            raise HTTPException(status_code=403, detail="You do not have permission to view this product.")
+
+    return serialize_doc(prod)
+
+
 @router.delete("/products/{product_id}")
 def delete_seller_product(
     product_id: str,
     current_user: dict = Depends(require_seller),
 ):
     """
-    Seller attempts to delete a product.
-    Marketplace policy: Sellers cannot permanently delete catalog listings.
-    Only marketplace Administrators can permanently delete products.
+    Delete product for seller or admin.
+    Safely preserves historical order records via archival/soft-deletion if orders exist.
     """
-    is_admin = current_user.get("role") == "admin" or current_user.get("is_admin")
-    if not is_admin:
-        raise HTTPException(
-            status_code=403,
-            detail="Sellers cannot permanently delete products. You can set stock to 0 or deactivate the listing. Permanent deletion is reserved strictly for marketplace Administrators."
-        )
-
     if not ObjectId.is_valid(product_id):
         raise HTTPException(status_code=400, detail="Invalid product ID.")
 
     db = get_database()
-    res = db["products"].delete_one({
-        "_id": ObjectId(product_id),
-    })
-    if res.deleted_count == 0:
+    prod = db["products"].find_one({"_id": ObjectId(product_id)})
+    if not prod:
         raise HTTPException(status_code=404, detail="Product not found.")
+
+    is_admin = current_user.get("role") in ("admin", "super_admin") or current_user.get("is_admin")
+    if not is_admin:
+        seller_id = str(current_user.get("id") or current_user.get("_id") or "")
+        prod_seller_id = str(prod.get("seller_id") or "")
+        if prod_seller_id != seller_id:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot delete products belonging to another seller."
+            )
+
+    # Check historical order association safely
+    has_orders = db["orders"].count_documents({
+        "$or": [
+            {"items.product_id": product_id},
+            {"items.product_id": ObjectId(product_id)},
+            {"items.id": product_id}
+        ]
+    }) > 0
+
+    if has_orders:
+        # Soft delete / archive to protect customer order tracking and GST invoices
+        db["products"].update_one(
+            {"_id": ObjectId(product_id)},
+            {"$set": {
+                "is_active": False,
+                "is_deleted": True,
+                "status": "archived",
+                "approval_status": "archived",
+                "stock": 0,
+                "stock_quantity": 0,
+                "deleted_at": now_utc()
+            }}
+        )
+        msg = "Product archived successfully. Historical order records and customer invoices preserved."
+    else:
+        # Permanent delete if no order history
+        db["products"].delete_one({"_id": ObjectId(product_id)})
+        msg = "Product permanently deleted successfully."
 
     try:
         clear_api_cache()
     except Exception:
         pass
 
-    return {"message": "Product permanently deleted by Administrator."}
+    return {"message": msg, "product_id": product_id}
 
 
 @router.post("/products/{product_id}/zero-catalog")
@@ -2459,6 +3040,167 @@ def admin_get_seller_detail(seller_id: str, current_user: dict = Depends(require
         "products": [serialize_doc(p) for p in products],
         "inquiries": [serialize_doc(i) for i in inquiries],
         "kyc_documents": [serialize_doc(d) for d in kyc_docs],
+    }
+
+
+class AdminSellerCreate(BaseModel):
+    name: str = Field(..., min_length=2)
+    shop_name: str = Field(..., min_length=2)
+    email: EmailStr
+    phone: str = Field(..., min_length=10)
+    password: Optional[str] = "NariSeller@2026"
+    partner_type: Optional[str] = "seller"
+    city: Optional[str] = ""
+    state: Optional[str] = "Uttar Pradesh"
+    address: Optional[str] = ""
+    pincode: Optional[str] = ""
+    gstin: Optional[str] = None
+    pan: Optional[str] = None
+    status: Optional[str] = "active"
+    kyc_status: Optional[str] = "approved"
+    pickup_location: Optional[str] = "Home"
+
+
+class AdminSellerUpdate(BaseModel):
+    name: Optional[str] = None
+    shop_name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    partner_type: Optional[str] = None
+    city: Optional[str] = None
+    state: Optional[str] = None
+    address: Optional[str] = None
+    pincode: Optional[str] = None
+    gstin: Optional[str] = None
+    pan: Optional[str] = None
+    status: Optional[str] = None
+    kyc_status: Optional[str] = None
+    pickup_location: Optional[str] = None
+
+
+@router.post("/admin/add", status_code=201)
+def admin_add_seller(payload: AdminSellerCreate, current_user: dict = Depends(require_admin)):
+    """Admin: Manually add a registered seller or vendor."""
+    db = get_database()
+    email_clean = payload.email.strip().lower()
+    existing = db["sellers"].find_one({"$or": [{"email": email_clean}, {"phone": payload.phone.strip()}]})
+    if existing:
+        raise HTTPException(status_code=400, detail="A seller with this email or phone number already exists.")
+
+    pwd_hash = get_password_hash(payload.password or "NariSeller@2026")
+    now = datetime.now(timezone.utc)
+    pickup = (payload.pickup_location or "Home").strip()
+
+    doc = {
+        "name": payload.name.strip(),
+        "shop_name": payload.shop_name.strip(),
+        "store_name": payload.shop_name.strip(),
+        "email": email_clean,
+        "phone": payload.phone.strip(),
+        "password_hash": pwd_hash,
+        "partner_type": payload.partner_type or "seller",
+        "role": payload.partner_type or "seller",
+        "is_seller": True,
+        "is_vendor": payload.partner_type == "vendor",
+        "city": payload.city.strip() if payload.city else "",
+        "state": payload.state.strip() if payload.state else "Uttar Pradesh",
+        "address": payload.address.strip() if payload.address else "",
+        "pincode": payload.pincode.strip() if payload.pincode else "",
+        "gstin": payload.gstin.strip() if payload.gstin else None,
+        "pan": payload.pan.strip() if payload.pan else None,
+        "status": payload.status or "active",
+        "kyc_status": payload.kyc_status or "approved",
+        "kyc_remarks": "Approved directly by Admin.",
+        "packaging_policy_accepted": True,
+        "pickup_location": pickup,
+        "created_at": now,
+        "updated_at": now,
+    }
+    res = db["sellers"].insert_one(doc)
+    doc["_id"] = str(res.inserted_id)
+
+    # Sync to users collection so seller can login to portal
+    existing_user = db["users"].find_one({"email": email_clean})
+    if not existing_user:
+        db["users"].insert_one({
+            "name": payload.name.strip(),
+            "email": email_clean,
+            "phone": payload.phone.strip(),
+            "password_hash": pwd_hash,
+            "role": payload.partner_type or "seller",
+            "is_seller": True,
+            "seller_id": str(res.inserted_id),
+            "status": "active",
+            "created_at": now,
+            "token_version": 1
+        })
+
+    return {"success": True, "message": f"{payload.partner_type.capitalize()} '{payload.shop_name}' created successfully.", "seller": doc}
+
+
+@router.put("/admin/{seller_id}")
+def admin_update_seller(seller_id: str, payload: AdminSellerUpdate, current_user: dict = Depends(require_admin)):
+    """Admin: Edit seller/vendor profile and operational settings."""
+    if not ObjectId.is_valid(seller_id):
+        raise HTTPException(status_code=400, detail="Invalid seller ID.")
+    db = get_database()
+    seller = db["sellers"].find_one({"_id": ObjectId(seller_id)})
+    if not seller:
+        raise HTTPException(status_code=404, detail="Seller not found.")
+
+    update_fields = {"updated_at": datetime.now(timezone.utc)}
+    req_data = payload.dict(exclude_unset=True)
+    for k, v in req_data.items():
+        if v is not None:
+            update_fields[k] = v
+
+    if "shop_name" in update_fields:
+        update_fields["store_name"] = update_fields["shop_name"]
+
+    db["sellers"].update_one({"_id": ObjectId(seller_id)}, {"$set": update_fields})
+
+    # Also update associated products seller_name if shop_name changed
+    if "shop_name" in update_fields:
+        db["products"].update_many(
+            {"$or": [{"seller_id": seller_id}, {"seller_id": str(seller_id)}]},
+            {"$set": {"seller_name": update_fields["shop_name"]}}
+        )
+
+    updated = db["sellers"].find_one({"_id": ObjectId(seller_id)})
+    return {"success": True, "message": "Seller updated successfully.", "seller": serialize_doc(updated)}
+
+
+@router.delete("/admin/{seller_id}")
+def admin_delete_seller(seller_id: str, current_user: dict = Depends(require_admin)):
+    """Admin: Delete seller safely without breaking products or historical orders."""
+    if not ObjectId.is_valid(seller_id):
+        raise HTTPException(status_code=400, detail="Invalid seller ID.")
+    db = get_database()
+    seller = db["sellers"].find_one({"_id": ObjectId(seller_id)})
+    if not seller:
+        raise HTTPException(status_code=404, detail="Seller not found.")
+
+    s_name = seller.get("shop_name") or seller.get("name") or "Seller"
+
+    # Safely archive products associated with seller to preserve catalog integrity
+    linked_prods = db["products"].count_documents({"seller_id": seller_id})
+    if linked_prods > 0:
+        db["products"].update_many(
+            {"seller_id": seller_id},
+            {"$set": {"is_active": False, "seller_status": "decommissioned"}}
+        )
+
+    # Delete seller document
+    db["sellers"].delete_one({"_id": ObjectId(seller_id)})
+
+    # Also deactivate login user if mapped
+    if seller.get("email"):
+        db["users"].update_one({"email": seller["email"]}, {"$set": {"status": "inactive", "is_seller": False}})
+
+    return {
+        "success": True,
+        "message": f"Seller '{s_name}' deleted successfully. {linked_prods} associated products safely archived.",
+        "deleted_id": seller_id
     }
 
 

@@ -2,6 +2,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from typing import Optional
 from datetime import datetime
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 
 class CartRepository:
@@ -9,8 +10,8 @@ class CartRepository:
         self.collection = db["carts"]
 
     async def create(self, cart_data: dict) -> dict:
-        cart_data["created_at"] = datetime.now()
-        cart_data["updated_at"] = datetime.now()
+        cart_data["created_at"] = now_utc()
+        cart_data["updated_at"] = now_utc()
         cart_data["total_amount"] = 0.0
         cart_data["total_items"] = 0
         result = await self.collection.insert_one(cart_data)
@@ -24,7 +25,7 @@ class CartRepository:
         return cart
 
     async def update(self, user_id: str, cart_data: dict) -> Optional[dict]:
-        cart_data["updated_at"] = datetime.now()
+        cart_data["updated_at"] = now_utc()
         
         # Calculate totals
         total_amount = sum(item.get("price", 0) * item.get("quantity", 0) for item in cart_data.get("items", []))
@@ -44,7 +45,7 @@ class CartRepository:
         return result
 
     async def add_item(self, user_id: str, item: dict) -> Optional[dict]:
-        item["added_at"] = datetime.now()
+        item["added_at"] = now_utc()
         
         # Check if cart exists
         cart = await self.get_by_user_id(user_id)

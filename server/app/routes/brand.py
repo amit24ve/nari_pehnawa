@@ -6,6 +6,7 @@ from app.database.schemas.brand import Brand, BrandCreate, BrandUpdate
 from app.database import get_database
 from app.security import require_admin
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/brands", tags=["Brands"])
 
@@ -21,8 +22,8 @@ def _ensure_default_brands(brands_collection):
             "status": "Active",
             "is_active": True,
             "display_order": 1,
-            "created_at": datetime.now(),
-            "updated_at": datetime.now(),
+            "created_at": now_utc(),
+            "updated_at": now_utc(),
         }
         brands_collection.insert_one(default_brand)
 
@@ -79,8 +80,8 @@ def create_brand(brand: BrandCreate, current_user: dict = Depends(require_admin)
             data["slug"] = data["name"].lower().strip().replace(" ", "-")
         data["status"] = data.get("status") or ("Active" if data.get("is_active", True) else "Inactive")
         data["is_active"] = (data["status"] == "Active")
-        data["created_at"] = datetime.now()
-        data["updated_at"] = datetime.now()
+        data["created_at"] = now_utc()
+        data["updated_at"] = now_utc()
 
         # Check duplicate
         if brands_collection.find_one({"name": {"$regex": f"^{data['name']}$", "$options": "i"}}):
@@ -133,7 +134,7 @@ def update_brand(brand_id: str, brand_update: BrandUpdate, current_user: dict = 
         if "name" in update_data and not update_data.get("slug"):
             update_data["slug"] = update_data["name"].lower().strip().replace(" ", "-")
 
-        update_data["updated_at"] = datetime.now()
+        update_data["updated_at"] = now_utc()
 
         res = brands_collection.find_one_and_update(
             {"_id": ObjectId(brand_id)},

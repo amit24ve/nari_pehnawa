@@ -9,6 +9,7 @@ from typing import Optional
 import httpx
 from pymongo.database import Database
 
+from app.utils.timezone import now_utc
 from app.config import (
     company_name,
     company_support_email,
@@ -120,8 +121,8 @@ _EMAIL_BODIES = {
 }
 
 _WHATSAPP_TEMPLATES = {
-    NotificationEvent.ORDER_CONFIRMED: "Hi {customer_name}! Your {company_name} order {order_number} (\u20b9{amount}) is confirmed. Thank you for shopping with us!",
-    NotificationEvent.PAYMENT_SUCCESS: "Payment of \u20b9{amount} received for order {order_number}. Your order is confirmed!",
+    NotificationEvent.ORDER_CONFIRMED: "Your COD order #{order_number} has been successfully placed. Please keep the payment ready at the time of delivery.",
+    NotificationEvent.PAYMENT_SUCCESS: "Your payment has been successfully received. Your order #{order_number} has been confirmed. Thank you for shopping with us!",
     NotificationEvent.PAYMENT_FAILED: "Your payment for order {order_number} failed. No amount was charged. Please try again.",
     NotificationEvent.ORDER_PACKED: "Your order {order_number} has been packed and is ready to ship!",
     NotificationEvent.ORDER_SHIPPED: "Your order {order_number} has shipped via {courier_name}. Track: {tracking_url}",
@@ -136,8 +137,8 @@ _WHATSAPP_TEMPLATES = {
 }
 
 _SMS_TEMPLATES = {
-    NotificationEvent.ORDER_CONFIRMED: "Dear {customer_name}, your Nari Pehnawa order {order_number} for Rs.{amount} is confirmed! We will prepare and ship it soon. - NARI PEHNAWA",
-    NotificationEvent.PAYMENT_SUCCESS: "Dear {customer_name}, payment for your Nari Pehnawa order {order_number} (Rs.{amount}) is successful. Your order is confirmed. - NARI PEHNAWA",
+    NotificationEvent.ORDER_CONFIRMED: "Your COD order #{order_number} has been successfully placed. Please keep the payment ready at the time of delivery. - NARI PEHNAWA",
+    NotificationEvent.PAYMENT_SUCCESS: "Your payment has been successfully received. Your order #{order_number} has been confirmed. Thank you for shopping with us! - NARI PEHNAWA",
     NotificationEvent.ORDER_SHIPPED: "Dear {customer_name}, your Nari Pehnawa order {order_number} has shipped via {courier_name} (AWB: {awb}). - NARI PEHNAWA",
     NotificationEvent.ORDER_DELIVERED: "Dear {customer_name}, your Nari Pehnawa order {order_number} has been delivered. Thank you for shopping with us! - NARI PEHNAWA",
     NotificationEvent.ORDER_CANCELLED: "Dear {customer_name}, your Nari Pehnawa order {order_number} has been cancelled. - NARI PEHNAWA",
@@ -173,7 +174,7 @@ class NotificationService:
                 "body_preview": (body_preview or "")[:300],
                 "status": status,
                 "error": error,
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
             }
         )
 
@@ -273,6 +274,14 @@ class NotificationService:
                           <td align="right" style="padding: 6px 12px; font-size: 13px; font-weight: 700; color: #8B0000;">{ctx.get('order_number', 'N/A')}</td>
                         </tr>
                         <tr>
+                          <td style="padding: 6px 12px; font-size: 13px; color: #666;">Payment Method:</td>
+                          <td align="right" style="padding: 6px 12px; font-size: 13px; font-weight: 600; color: #1a1a1a;">{ctx.get('payment_method', 'Online / COD')}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding: 6px 12px; font-size: 13px; color: #666;">Payment Status:</td>
+                          <td align="right" style="padding: 6px 12px; font-size: 13px; font-weight: 600; color: #1a1a1a;">{ctx.get('payment_status', 'Confirmed')}</td>
+                        </tr>
+                        <tr>
                           <td style="padding: 6px 12px; font-size: 13px; color: #666;">Total Amount:</td>
                           <td align="right" style="padding: 6px 12px; font-size: 14px; font-weight: 700; color: #1a1a1a;">&#8377;{ctx.get('amount', '0.00')}</td>
                         </tr>
@@ -282,8 +291,8 @@ class NotificationService:
                       <table width="100%" cellpadding="0" cellspacing="0" style="margin-top: 10px; margin-bottom: 20px;">
                         <tr>
                           <td align="center">
-                            <a href="https://www.naripehnawa.com/account/orders" target="_blank" style="display: inline-block; background-color: #8B0000; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 10px rgba(139,0,0,0.25);">
-                              View Order Details
+                            <a href="{ctx.get('tracking_url', 'https://www.naripehnawa.com/track-order')}" target="_blank" style="display: inline-block; background-color: #8B0000; color: #ffffff; text-decoration: none; font-size: 14px; font-weight: 600; padding: 12px 28px; border-radius: 8px; box-shadow: 0 4px 10px rgba(139,0,0,0.25);">
+                              Track &amp; View Order
                             </a>
                           </td>
                         </tr>
@@ -384,7 +393,7 @@ class NotificationService:
                 "subject": subject,
                 "body_preview": body[:300],
                 "status": "sent",
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
             })
             return True
         except Exception as exc:
@@ -399,7 +408,7 @@ class NotificationService:
                 "body_preview": body[:300],
                 "status": "failed",
                 "error": str(exc),
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
             })
             return False
 

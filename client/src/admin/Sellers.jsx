@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
+import { formatIndianDate, formatIndianDateTime } from "../utils/dateTime";
 import {
   Store,
   Users,
@@ -23,6 +24,18 @@ import {
   User,
   MapPin,
   FolderPlus,
+  Warehouse,
+  CheckCircle,
+  LayoutGrid,
+  Table as TableIcon,
+  Plus,
+  Trash2,
+  Edit2,
+  Building2,
+  Phone,
+  Mail,
+  Calendar,
+  X,
 } from "lucide-react";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
@@ -65,6 +78,34 @@ const Sellers = () => {
   const [sellerSearch, setSellerSearch] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [partnerTypeFilter, setPartnerTypeFilter] = useState("all"); // "all" | "seller" | "vendor"
+  const [sellerViewMode, setSellerViewMode] = useState("table"); // "table" | "card"
+
+  // Add / Edit Seller Modal State
+  const [showAddPartnerModal, setShowAddPartnerModal] = useState(false);
+  const [editingPartner, setEditingPartner] = useState(null);
+  const [partnerSubmitting, setPartnerSubmitting] = useState(false);
+  const [partnerFormError, setPartnerFormError] = useState("");
+  const [partnerFormData, setPartnerFormData] = useState({
+    name: "",
+    shop_name: "",
+    email: "",
+    phone: "",
+    partner_type: "seller",
+    city: "",
+    state: "Uttar Pradesh",
+    address: "",
+    pincode: "",
+    gstin: "",
+    pan: "",
+    status: "active",
+    kyc_status: "approved",
+    pickup_location: "Home",
+  });
+
+  // Delete Confirmation State
+  const [deleteTargetPartner, setDeleteTargetPartner] = useState(null);
+  const [deletingPartner, setDeletingPartner] = useState(false);
 
   // Inquiries state
   const [inquiries, setInquiries] = useState([]);
@@ -106,6 +147,49 @@ const Sellers = () => {
   const [welcomeKitNotes, setWelcomeKitNotes] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Warehouse Assignment state
+  const [availableWarehouses, setAvailableWarehouses] = useState([]);
+  const [selectedWarehouseCode, setSelectedWarehouseCode] = useState("Home");
+  const [warehouseSaving, setWarehouseSaving] = useState(false);
+  const [warehouseMsg, setWarehouseMsg] = useState("");
+
+  const fetchWarehouses = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/warehouses/?active_only=true`);
+      if (res.ok) {
+        const list = await res.json();
+        setAvailableWarehouses(Array.isArray(list) ? list : []);
+      }
+    } catch (e) {
+      console.warn("Failed to load warehouses for sellers:", e);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchWarehouses();
+  }, [fetchWarehouses]);
+
+  const handleAssignWarehouse = async () => {
+    if (!selectedSeller) return;
+    setWarehouseSaving(true);
+    setWarehouseMsg("");
+    try {
+      const sId = selectedSeller.seller_id || selectedSeller.id || selectedSeller._id;
+      await adminFetch(`/warehouses/assign-seller/${sId}`, {
+        method: "POST",
+        body: { pickup_location: selectedWarehouseCode },
+      });
+      setWarehouseMsg("Warehouse assigned & products synced successfully!");
+      setSelectedSeller((prev) => (prev ? { ...prev, pickup_location: selectedWarehouseCode } : null));
+      loadSellers();
+      showNotification(`Warehouse "${selectedWarehouseCode}" assigned to seller.`);
+    } catch (err) {
+      alert(err.message || "Failed to assign warehouse");
+    } finally {
+      setWarehouseSaving(false);
+    }
+  };
+
   // Selected inquiry reply modal
   const [selectedInquiry, setSelectedInquiry] = useState(null);
   const [replyMessage, setReplyMessage] = useState("");
@@ -117,6 +201,94 @@ const Sellers = () => {
   const showNotification = (msg) => {
     setNotification(msg);
     setTimeout(() => setNotification(""), 3500);
+  };
+
+  // Partner (Seller / Vendor) CRUD Handlers
+  const handleOpenAddPartner = (defaultType = "seller") => {
+    setEditingPartner(null);
+    setPartnerFormData({
+      name: "",
+      shop_name: "",
+      email: "",
+      phone: "",
+      partner_type: defaultType,
+      city: "",
+      state: "Uttar Pradesh",
+      address: "",
+      pincode: "",
+      gstin: "",
+      pan: "",
+      status: "active",
+      kyc_status: "approved",
+      pickup_location: "Home",
+    });
+    setPartnerFormError("");
+    setShowAddPartnerModal(true);
+  };
+
+  const handleOpenEditPartner = (p) => {
+    setEditingPartner(p);
+    setPartnerFormData({
+      name: p.name || "",
+      shop_name: p.shop_name || p.store_name || "",
+      email: p.email || "",
+      phone: p.phone || "",
+      partner_type: p.partner_type || (p.is_vendor ? "vendor" : "seller"),
+      city: p.city || "",
+      state: p.state || "Uttar Pradesh",
+      address: p.address || "",
+      pincode: p.pincode || "",
+      gstin: p.gstin || "",
+      pan: p.pan || "",
+      status: p.status || "active",
+      kyc_status: p.kyc_status || "approved",
+      pickup_location: p.pickup_location || "Home",
+    });
+    setPartnerFormError("");
+    setShowAddPartnerModal(true);
+  };
+
+  const handleSavePartner = async (e) => {
+    e.preventDefault();
+    setPartnerSubmitting(true);
+    setPartnerFormError("");
+    try {
+      const url = editingPartner
+        ? `/seller/admin/${editingPartner.id || editingPartner._id}`
+        : `/seller/admin/add`;
+      const method = editingPartner ? "PUT" : "POST";
+
+      const res = await adminFetch(url, {
+        method,
+        body: partnerFormData,
+      });
+
+      showNotification(res.message || "Partner record saved successfully.");
+      setShowAddPartnerModal(false);
+      loadSellers();
+    } catch (err) {
+      setPartnerFormError(err.message || "Failed to save partner");
+    } finally {
+      setPartnerSubmitting(false);
+    }
+  };
+
+  const confirmDeletePartner = async () => {
+    if (!deleteTargetPartner) return;
+    setDeletingPartner(true);
+    try {
+      const pid = deleteTargetPartner.id || deleteTargetPartner._id;
+      const res = await adminFetch(`/seller/admin/${pid}`, {
+        method: "DELETE",
+      });
+      showNotification(res.message || `Partner "${deleteTargetPartner.shop_name || deleteTargetPartner.name}" deleted.`);
+      setDeleteTargetPartner(null);
+      loadSellers();
+    } catch (err) {
+      alert(err.message || "Failed to delete partner");
+    } finally {
+      setDeletingPartner(false);
+    }
   };
 
   // Load sellers
@@ -616,27 +788,38 @@ const Sellers = () => {
         </form>
       )}
 
-      {/* TAB 1: SELLERS LIST */}
+      {/* TAB 1: SELLERS & VENDORS LIST */}
       {activeTab === "sellers" && (
         <div className="space-y-4">
-          {/* Filter Bar */}
+          {/* Controls Bar */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-[220px]">
               <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={sellerSearch}
                 onChange={(e) => setSellerSearch(e.target.value)}
-                placeholder="Search by shop name, seller name, email, or phone..."
-                className="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2]"
+                placeholder="Search by store name, contact person, email, or phone..."
+                className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-slate-50"
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Partner Type Filter (All / Sellers / Vendors) */}
+              <select
+                value={partnerTypeFilter}
+                onChange={(e) => setPartnerTypeFilter(e.target.value)}
+                className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-white text-slate-700"
+              >
+                <option value="all">All Partners</option>
+                <option value="seller">Sellers Only</option>
+                <option value="vendor">Vendors Only</option>
+              </select>
+
               <select
                 value={kycFilter}
                 onChange={(e) => setKycFilter(e.target.value)}
-                className="px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-white text-slate-700"
+                className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-white text-slate-700"
               >
                 <option value="all">All KYC Statuses</option>
                 <option value="pending">KYC Pending</option>
@@ -647,126 +830,545 @@ const Sellers = () => {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-white text-slate-700"
+                className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0891b2] bg-white text-slate-700"
               >
                 <option value="all">All Stores</option>
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
               </select>
 
+              {/* View Switcher */}
+              <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setSellerViewMode("table")}
+                  className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition ${
+                    sellerViewMode === "table"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                  title="Table View"
+                >
+                  <TableIcon className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Table</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSellerViewMode("card")}
+                  className={`p-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition ${
+                    sellerViewMode === "card"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                  title="Card View"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Cards</span>
+                </button>
+              </div>
+
               <button
+                type="button"
                 onClick={loadSellers}
-                className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
+                className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
                 title="Refresh"
               >
-                <RefreshCw className={`w-4 h-4 ${loadingSellers ? "animate-spin" : ""}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingSellers ? "animate-spin" : ""}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleOpenAddPartner("seller")}
+                className="px-3.5 py-2 bg-[#0891b2] hover:bg-[#0e7490] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Partner
               </button>
             </div>
           </div>
 
-          {/* Sellers Table */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            {loadingSellers ? (
-              <div className="p-12 text-center text-slate-500">
-                <div className="w-8 h-8 border-4 border-[#0891b2] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-                <p className="text-sm">Loading registered sellers...</p>
-              </div>
-            ) : sellers.length === 0 ? (
-              <div className="p-12 text-center">
-                <Store className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <h3 className="text-base font-bold text-slate-800">No sellers found</h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  {sellerSearch || kycFilter !== "all"
-                    ? "Try adjusting your search criteria."
-                    : "No merchant partners have registered yet."}
-                </p>
-              </div>
-            ) : (
+          {/* Listing */}
+          {loadingSellers ? (
+            <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center shadow-xs text-slate-500">
+              <div className="w-8 h-8 border-4 border-[#0891b2] border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+              <p className="text-xs">Loading registered partners...</p>
+            </div>
+          ) : sellers.length === 0 ? (
+            <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center shadow-xs">
+              <Store className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+              <h3 className="text-sm font-bold text-slate-800">No partners found</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {sellerSearch || kycFilter !== "all"
+                  ? "Try adjusting your search filters."
+                  : "Click '+ Add Partner' to register a new seller or vendor."}
+              </p>
+            </div>
+          ) : sellerViewMode === "table" ? (
+            /* TABLE VIEW */
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                      <th className="py-3 px-4">Store & Owner</th>
-                      <th className="py-3 px-4">Contact</th>
-                      <th className="py-3 px-4">Location</th>
-                      <th className="py-3 px-4">Products</th>
-                      <th className="py-3 px-4">KYC Status</th>
-                      <th className="py-3 px-4">Store Status</th>
-                      <th className="py-3 px-4 text-right">Action</th>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                      <th className="py-3 px-4">Seller / Vendor Name</th>
+                      <th className="py-3 px-4">Business Name</th>
+                      <th className="py-3 px-4">Contact Information</th>
+                      <th className="py-3 px-4">Registration Date</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-center">Total Products</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-sm">
-                    {sellers.map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-50/60 transition">
-                        <td className="py-3 px-4">
-                          <div>
-                            <span className="font-bold text-slate-900 block truncate max-w-xs">
-                              {s.shop_name}
-                            </span>
-                            <span className="text-xs text-slate-500 block">{s.name}</span>
+                  <tbody className="divide-y divide-slate-100">
+                    {sellers
+                      .filter((s) => {
+                        if (partnerTypeFilter === "seller") return s.partner_type !== "vendor" && !s.is_vendor;
+                        if (partnerTypeFilter === "vendor") return s.partner_type === "vendor" || s.is_vendor;
+                        return true;
+                      })
+                      .map((s) => {
+                        const isVendor = s.partner_type === "vendor" || s.is_vendor;
+                        const regDate = formatIndianDate(s.created_at, "—");
+                        const totalProds = s.products_count ?? s.total_products ?? 0;
+
+                        return (
+                          <tr key={s.id || s._id} className="hover:bg-slate-50/70 transition">
+                            <td className="py-3.5 px-4">
+                              <div className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                                <span>{s.name}</span>
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded-full ${
+                                  isVendor ? "bg-purple-50 text-purple-700 border border-purple-200" : "bg-sky-50 text-sky-700 border border-sky-200"
+                                }`}>
+                                  {isVendor ? "Vendor" : "Seller"}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                                ID: {(s.id || s._id || "").slice(-6).toUpperCase()}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <span className="font-semibold text-slate-800 block text-xs">
+                                {s.shop_name || s.store_name || "—"}
+                              </span>
+                              <span className="text-[11px] text-slate-400 block">{s.city ? `${s.city}, ${s.state || ''}` : "Location not set"}</span>
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600">
+                              <div className="space-y-0.5 text-[11px]">
+                                <div className="text-slate-800 font-medium">{s.email || "—"}</div>
+                                <div className="text-slate-500">{s.phone || "—"}</div>
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-slate-600 font-medium">
+                              {regDate}
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  s.status === "active"
+                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                    : "bg-rose-50 text-rose-700 border border-rose-200"
+                                }`}
+                              >
+                                {s.status === "active" ? "Active" : "Suspended"}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <span className="font-mono font-bold text-slate-800 px-2 py-0.5 bg-slate-100 rounded-lg">
+                                {totalProds}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedSeller(s);
+                                    setKycRemarks(s.kyc_remarks || "");
+                                    setWelcomeKitStatus(s.welcome_kit_status || "not_dispatched");
+                                    setWelcomeKitAwb(s.welcome_kit_awb || "");
+                                    setWelcomeKitNotes(s.welcome_kit_notes || "");
+                                    setSelectedWarehouseCode(s.pickup_location || "Home");
+                                    setWarehouseMsg("");
+                                  }}
+                                  className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-[#0891b2] hover:text-white rounded-lg transition"
+                                  title="View Seller Profile & KYC"
+                                >
+                                  Details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditPartner(s)}
+                                  className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+                                  title="Edit Partner"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTargetPartner(s)}
+                                  className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition"
+                                  title="Delete Partner"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* CARD VIEW */
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {sellers
+                .filter((s) => {
+                  if (partnerTypeFilter === "seller") return s.partner_type !== "vendor" && !s.is_vendor;
+                  if (partnerTypeFilter === "vendor") return s.partner_type === "vendor" || s.is_vendor;
+                  return true;
+                })
+                .map((s) => {
+                  const isVendor = s.partner_type === "vendor" || s.is_vendor;
+                  const regDate = formatIndianDate(s.created_at, "—");
+                  const totalProds = s.products_count ?? s.total_products ?? 0;
+
+                  return (
+                    <div
+                      key={s.id || s._id}
+                      className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs hover:shadow-sm transition flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700">
+                              <Store className="w-4 h-4" />
+                            </div>
+                            <div>
+                              <h3 className="font-bold text-slate-900 text-sm leading-tight">
+                                {s.shop_name || s.store_name || s.name}
+                              </h3>
+                              <span className="text-xs text-slate-500 block">{s.name}</span>
+                            </div>
                           </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-xs space-y-0.5">
-                            <span className="block text-slate-700">{s.email}</span>
-                            <span className="block text-slate-400">{s.phone}</span>
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                            isVendor ? "bg-purple-50 text-purple-700 border border-purple-200" : "bg-sky-50 text-sky-700 border border-sky-200"
+                          }`}>
+                            {isVendor ? "Vendor" : "Seller"}
+                          </span>
+                        </div>
+
+                        <div className="mt-4 space-y-1.5 text-xs text-slate-600">
+                          <div className="flex items-center gap-2">
+                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">{s.email || "—"}</span>
                           </div>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-xs text-slate-600 block">
-                            {s.city}, {s.state}
+                          <div className="flex items-center gap-2">
+                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{s.phone || "—"}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{s.city ? `${s.city}, ${s.state || ''}` : "Location not set"}</span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>Registered: {regDate}</span>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                          <span className="text-slate-500">Listed Products</span>
+                          <span className="font-bold text-slate-900 font-mono bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                            {totalProds} items
                           </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="inline-block px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                            {s.total_products || 0} items
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase ${
-                              s.kyc_status === "approved"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : s.kyc_status === "rejected"
-                                ? "bg-red-50 text-red-700 border border-red-200"
-                                : "bg-amber-50 text-amber-700 border border-amber-200"
-                            }`}
-                          >
-                            {s.kyc_status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                              s.status === "active"
-                                ? "bg-cyan-50 text-[#0891b2]"
-                                : "bg-red-50 text-red-600"
-                            }`}
-                          >
-                            {s.status === "active" ? "Active" : "Suspended"}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right">
+                        </div>
+                      </div>
+
+                      <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            s.status === "active"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-rose-50 text-rose-700 border border-rose-200"
+                          }`}
+                        >
+                          {s.status === "active" ? "Active" : "Suspended"}
+                        </span>
+
+                        <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => {
                               setSelectedSeller(s);
                               setKycRemarks(s.kyc_remarks || "");
                               setWelcomeKitStatus(s.welcome_kit_status || "not_dispatched");
                               setWelcomeKitAwb(s.welcome_kit_awb || "");
                               setWelcomeKitNotes(s.welcome_kit_notes || "");
+                              setSelectedWarehouseCode(s.pickup_location || "Home");
+                              setWarehouseMsg("");
                             }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-[#0891b2] hover:text-white text-slate-700 text-xs font-bold transition cursor-pointer"
+                            className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-[#0891b2] hover:text-white rounded-lg transition"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Review & KYC</span>
+                            Details
                           </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditPartner(s)}
+                            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+                            title="Edit"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargetPartner(s)}
+                            className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add / Edit Partner Modal */}
+      {showAddPartnerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto text-left">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4 mb-4">
+              <div className="flex items-center gap-2.5">
+                <Store className="w-5 h-5 text-[#0891b2]" />
+                <h3 className="font-bold text-slate-900 text-base">
+                  {editingPartner ? "Edit Partner Details" : "Register New Partner (Seller / Vendor)"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddPartnerModal(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {partnerFormError && (
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{partnerFormError}</span>
               </div>
             )}
+
+            <form onSubmit={handleSavePartner} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Partner Type *</label>
+                  <select
+                    value={partnerFormData.partner_type}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, partner_type: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2] font-semibold"
+                  >
+                    <option value="seller">Seller (Boutique Designer)</option>
+                    <option value="vendor">Vendor (Wholesale Fabric / Crafts)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Status</label>
+                  <select
+                    value={partnerFormData.status}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, status: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  >
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Business / Shop Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={partnerFormData.shop_name}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, shop_name: e.target.value })}
+                    placeholder="e.g. Royal Weaves Banaras"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Contact Person Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={partnerFormData.name}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, name: e.target.value })}
+                    placeholder="Full name"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Email Address *</label>
+                  <input
+                    type="email"
+                    required
+                    value={partnerFormData.email}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, email: e.target.value })}
+                    placeholder="partner@domain.com"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Phone Number *</label>
+                  <input
+                    type="tel"
+                    required
+                    value={partnerFormData.phone}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, phone: e.target.value })}
+                    placeholder="10-digit mobile"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">City</label>
+                  <input
+                    type="text"
+                    value={partnerFormData.city}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, city: e.target.value })}
+                    placeholder="City"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">State</label>
+                  <input
+                    type="text"
+                    value={partnerFormData.state}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, state: e.target.value })}
+                    placeholder="State"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">Pincode</label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={partnerFormData.pincode}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, pincode: e.target.value })}
+                    placeholder="Pincode"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 block mb-1">Address</label>
+                <input
+                  type="text"
+                  value={partnerFormData.address}
+                  onChange={(e) => setPartnerFormData({ ...partnerFormData, address: e.target.value })}
+                  placeholder="Street / Market Address"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">GSTIN (Optional)</label>
+                  <input
+                    type="text"
+                    value={partnerFormData.gstin}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, gstin: e.target.value })}
+                    placeholder="GSTIN Number"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2] uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">PAN (Optional)</label>
+                  <input
+                    type="text"
+                    value={partnerFormData.pan}
+                    onChange={(e) => setPartnerFormData({ ...partnerFormData, pan: e.target.value })}
+                    placeholder="PAN Number"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:border-[#0891b2] uppercase"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setShowAddPartnerModal(false)}
+                  className="px-4 py-2 font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={partnerSubmitting}
+                  className="px-4 py-2 font-bold text-white bg-[#0891b2] hover:bg-[#0e7490] rounded-xl transition shadow-xs disabled:opacity-50"
+                >
+                  {partnerSubmitting ? "Saving..." : editingPartner ? "Update Partner" : "Register Partner"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTargetPartner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 text-left">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Delete Partner Account?</h3>
+                <p className="text-xs text-slate-500">Confirm permanent deletion of partner registration.</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200 mb-5">
+              Are you sure you want to delete <strong>"{deleteTargetPartner.shop_name || deleteTargetPartner.name}"</strong>?
+              <br /><br />
+              Associated products will be safely archived and historical orders remain intact.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={deletingPartner}
+                onClick={() => setDeleteTargetPartner(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingPartner}
+                onClick={confirmDeletePartner}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition flex items-center gap-1.5 shadow-xs"
+              >
+                {deletingPartner ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1050,7 +1652,7 @@ const Sellers = () => {
 
                     <div className="flex items-center gap-2 text-xs text-slate-400">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>{new Date(inq.created_at).toLocaleString()}</span>
+                      <span>{formatIndianDateTime(inq.created_at)}</span>
                     </div>
                   </div>
 
@@ -1640,7 +2242,7 @@ const Sellers = () => {
                   Seller KYC Review: {selectedSeller.shop_name}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Registered: {new Date(selectedSeller.created_at).toLocaleDateString()}
+                  Registered: {formatIndianDate(selectedSeller.created_at)}
                 </p>
               </div>
               <button
@@ -1878,6 +2480,61 @@ const Sellers = () => {
                   />
                 </div>
               </div>
+            </div>
+
+            {/* Dedicated Assigned Warehouse & Pickup Logistics Facility */}
+            <div className="p-4 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                  <Warehouse className="w-4 h-4 text-emerald-700" />
+                  <span>Assigned Dispatch Warehouse & Pickup Location</span>
+                </h4>
+                {selectedSeller.pickup_location && (
+                  <span className="text-[10px] font-mono font-bold bg-white px-2 py-0.5 rounded border border-emerald-300 text-emerald-800">
+                    Current Code: {selectedSeller.pickup_location}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Select Active Warehouse Hub
+                  </label>
+                  <select
+                    value={selectedWarehouseCode}
+                    onChange={(e) => setSelectedWarehouseCode(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#0891b2] font-semibold text-slate-800"
+                  >
+                    {availableWarehouses.map((wh) => (
+                      <option key={wh.pickup_location} value={wh.pickup_location}>
+                        {wh.name} ({wh.pickup_location}) - {wh.city}, {wh.pincode} {wh.is_default ? "★ DEFAULT" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleAssignWarehouse}
+                    disabled={warehouseSaving}
+                    className="w-full px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-xs"
+                  >
+                    {warehouseSaving ? "Syncing..." : "Assign & Sync AWB"}
+                  </button>
+                </div>
+              </div>
+
+              {warehouseMsg && (
+                <p className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                  <CheckCircle className="w-3.5 h-3.5" /> {warehouseMsg}
+                </p>
+              )}
+
+              <p className="text-[10px] text-slate-500">
+                Assigning a warehouse will automatically set the seller's pickup location, bind all seller's products, and auto-route orders for Shiprocket AWB generation without manual intervention.
+              </p>
             </div>
 
             {/* Remarks input */}
@@ -2146,7 +2803,7 @@ const Sellers = () => {
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5 text-xs">
               <div className="flex items-center justify-between text-slate-500 font-semibold">
                 <span>Subject: {selectedInquiry.subject}</span>
-                <span>{new Date(selectedInquiry.created_at).toLocaleString()}</span>
+                <span>{formatIndianDateTime(selectedInquiry.created_at)}</span>
               </div>
               <p className="text-slate-800 whitespace-pre-line leading-relaxed">
                 {selectedInquiry.message}
@@ -2162,7 +2819,7 @@ const Sellers = () => {
                     <div key={i} className="bg-cyan-50/60 p-3 rounded-lg border border-cyan-100 text-xs">
                       <div className="flex items-center justify-between text-slate-500 mb-1">
                         <strong className="text-[#0891b2]">{r.sender_name}</strong>
-                        <span>{new Date(r.created_at).toLocaleString()}</span>
+                        <span>{formatIndianDateTime(r.created_at)}</span>
                       </div>
                       <p className="text-slate-800 whitespace-pre-line">{r.message}</p>
                     </div>
@@ -2522,7 +3179,7 @@ const Sellers = () => {
                           <td className="py-3 px-4">
                             <span className="font-mono font-bold text-slate-900 block">{r.request_code}</span>
                             <span className="text-[10px] text-slate-400 block">
-                              {r.created_at ? new Date(r.created_at).toLocaleDateString() : "—"}
+                              {formatIndianDate(r.created_at, "—")}
                             </span>
                           </td>
 
@@ -2704,7 +3361,7 @@ const Sellers = () => {
                   <span>{selectedChangeRequest.admin_remarks || "No remarks recorded."}</span>
                   <div className="text-[10px] text-slate-400 mt-1">
                     Reviewed by {selectedChangeRequest.reviewed_by || "Admin"} on{" "}
-                    {selectedChangeRequest.reviewed_at ? new Date(selectedChangeRequest.reviewed_at).toLocaleString() : "—"}
+                    {formatIndianDateTime(selectedChangeRequest.reviewed_at, "—")}
                   </div>
                 </div>
               )}

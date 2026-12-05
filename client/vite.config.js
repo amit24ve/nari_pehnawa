@@ -15,20 +15,24 @@ export default defineConfig({
     ],
     proxy: {
       '/feed': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/uploads': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/api/uploads': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/api': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
       }
     }
@@ -43,20 +47,24 @@ export default defineConfig({
     ],
     proxy: {
       '/feed': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/uploads': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/api/uploads': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
       },
       '/api': {
-        target: 'http://127.0.0.1:7100',
+        target: 'https://127.0.0.1:7100',
         changeOrigin: true,
+        secure: false,
         rewrite: (path) => path.replace(/^\/api/, ''),
       }
     }

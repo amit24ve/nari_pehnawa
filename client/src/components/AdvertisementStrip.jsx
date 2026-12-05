@@ -1,48 +1,16 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
-import { resolveImageUrl, DEFAULT_HERO_FALLBACK } from "../utils/imageUrl";
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, Tag } from "lucide-react";
+import { resolveImageUrl } from "../utils/imageUrl";
+import SmartImage from "./SmartImage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
-// Fallback curated ads if backend list is empty
-const FALLBACK_ADS = [
-  {
-    id: "promo_festive_sale",
-    title: "Grand Festive Celebration",
-    subtitle: "Up to 40% Off on Pure Silk & Banarasi Kurtis",
-    badge: "FESTIVE DEAL",
-    image: "/api/api/uploads/7f6c4498b0ef46d2aab5b5dad0ede8d5.webp",
-    link: "/category/sale",
-  },
-  {
-    id: "promo_new_arrivals",
-    title: "New Season Collection 2026",
-    subtitle: "Fresh Handcrafted Kurtis & Sets Just Dropped",
-    badge: "JUST LAUNCHED",
-    image: "/api/api/uploads/a280729561574dfa80ac1290f9eb68c8.webp",
-    link: "/new-arrivals",
-  },
-  {
-    id: "promo_wedding_bogo",
-    title: "Celebration Special BOGO",
-    subtitle: "Buy 1 Get 1 Free on Curated Partywear",
-    badge: "LIMITED PERIOD",
-    image: "/api/api/uploads/bb5701bc0f9e4bad8bbc32880cf95b1f.webp",
-    link: "/category/sale",
-  },
-  {
-    id: "promo_seller_hub",
-    title: "Sell on Nari Pehnawa",
-    subtitle: "Reach Millions of Ethnic Fashion Shoppers Nationwide",
-    badge: "SELLER HUB",
-    image: "/api/api/uploads/e822dee5ee8d4a6e9ab3475dbe877a70.webp",
-    link: "/seller/register",
-  },
-];
-
 const AdvertisementStrip = () => {
   const [ads, setAds] = useState([]);
+  const [campaignTitle, setCampaignTitle] = useState("Trending Festive Collection");
+  const [displayMode, setDisplayMode] = useState("slider"); // "slider" | "fixed"
+  const [fixedAdId, setFixedAdId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const scrollRef = useRef(null);
@@ -52,57 +20,74 @@ const AdvertisementStrip = () => {
   const hasMoved = useRef(false);
 
   useEffect(() => {
-    const fetchAds = async () => {
+    let activeController = null;
+    const fetchSliderProducts = async () => {
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+      const controller = activeController;
       try {
-        const [adRes, slideRes] = await Promise.allSettled([
-          fetch(`${API_BASE_URL}/advertisements/?active_only=true`),
-          fetch(`${API_BASE_URL}/slider/?active_only=true`),
-        ]);
-
-        let loaded = [];
-        if (adRes.status === "fulfilled" && adRes.value.ok) {
-          const adData = await adRes.value.json().catch(() => []);
-          if (Array.isArray(adData) && adData.length > 0) {
-            loaded = adData;
+        const res = await fetch(`${API_BASE_URL}/advertisements/slider-products`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const rawSlides = Array.isArray(data?.slides)
+            ? data.slides
+            : [...(data?.custom_ads || []), ...(data?.products || [])];
+          if (data && data.enabled !== false && rawSlides.length > 0) {
+            setDisplayMode(data.display_mode || "slider");
+            setFixedAdId(data.fixed_ad_id || null);
+            setAds(rawSlides.map(item => ({
+              id: item.id,
+              kind: item.kind || (item.price !== undefined ? "product" : "promo"),
+              title: item.title || item.name || "Featured Style",
+              subtitle: item.subtitle || item.category || "Authentic Ethnic Wear",
+              badge: item.badge || (item.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED"),
+              cta_text: item.cta_text || "Shop Now",
+              price: item.price,
+              original_price: item.original_price,
+              discount_percentage: item.discount_percentage,
+              image: item.image || "",
+              mobile_image: item.mobile_image || item.image || "",
+              link: item.link || `/product/${item.id}`,
+              deal_type: item.deal_type,
+              updated_at: item.updated_at || null,
+            })));
+            if (data.campaign_title) {
+              setCampaignTitle(data.campaign_title);
+            }
+            return;
           }
         }
-
-        if (loaded.length === 0 && slideRes.status === "fulfilled" && slideRes.value.ok) {
-          const slideData = await slideRes.value.json().catch(() => []);
-          if (Array.isArray(slideData) && slideData.length > 0) {
-            loaded = slideData.map((s, idx) => ({
-              id: s.id || `slide_ad_${idx}`,
-              title: s.title || (idx === 0 ? "Grand Festive Kurti Collection" : "Premium Handcrafted Styles"),
-              subtitle: s.subtitle || "Explore Authentic Indian Heritage Fashion",
-              badge: idx % 2 === 0 ? "POPULAR" : "SPECIAL DEAL",
-              image: s.image,
-              link: s.cta_link || "/category/sale",
-            }));
-          }
-        }
-
-        if (loaded.length > 0) {
-          setAds(loaded);
-        } else {
-          setAds(FALLBACK_ADS);
-        }
+        setAds([]);
       } catch (e) {
-        setAds(FALLBACK_ADS);
+        if (e.name !== "AbortError") {
+          setAds([]);
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchAds();
+    fetchSliderProducts();
+    window.addEventListener("np_cache_invalidated", fetchSliderProducts);
+    window.addEventListener("np_announcements_updated", fetchSliderProducts);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", fetchSliderProducts);
+      window.removeEventListener("np_announcements_updated", fetchSliderProducts);
+      if (activeController) activeController.abort();
+    };
   }, []);
 
-  // Duplicate items for continuous infinite scroll
+  // Duplicate items for continuous smooth scroll
   const displayAds =
     ads.length > 0
       ? ads.length < 5
         ? [...ads, ...ads, ...ads, ...ads]
         : [...ads, ...ads]
-      : FALLBACK_ADS;
+      : [];
 
   // Auto-scroll loop — smooth and continuous
   useEffect(() => {
@@ -126,22 +111,32 @@ const AdvertisementStrip = () => {
     return () => cancelAnimationFrame(animId);
   }, [loading, isPaused, displayAds.length]);
 
+  const handlePrev = () => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollBy({ left: -320, behavior: "smooth" });
+    }
+  };
+
+  const handleNext = () => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollBy({ left: 320, behavior: "smooth" });
+    }
+  };
+
+  // Mouse / Touch drag to scroll
   const onMouseDown = (e) => {
-    if (!scrollRef.current) return;
     isDragging.current = true;
     hasMoved.current = false;
-    startX.current = e.pageX - scrollRef.current.offsetLeft;
-    scrollLeftStart.current = scrollRef.current.scrollLeft;
+    startX.current = e.pageX - (scrollRef.current?.offsetLeft || 0);
+    scrollLeftStart.current = scrollRef.current?.scrollLeft || 0;
   };
 
   const onMouseMove = (e) => {
     if (!isDragging.current || !scrollRef.current) return;
     e.preventDefault();
-    const x = e.pageX - scrollRef.current.offsetLeft;
+    const x = e.pageX - (scrollRef.current.offsetLeft || 0);
     const walk = (x - startX.current) * 1.5;
-    if (Math.abs(walk) > 5) {
-      hasMoved.current = true;
-    }
+    if (Math.abs(walk) > 5) hasMoved.current = true;
     scrollRef.current.scrollLeft = scrollLeftStart.current - walk;
   };
 
@@ -149,17 +144,120 @@ const AdvertisementStrip = () => {
     isDragging.current = false;
   };
 
+  if (!loading && displayAds.length === 0) {
+    return null;
+  }
+
+  // ── Fixed / Permanent Mode: Displays a single chosen advertisement permanently without rotating ──
+  if (displayMode === "fixed") {
+    const fixedAd = ads.find((a) => a.id === fixedAdId) || ads[0];
+    if (!fixedAd) return null;
+
+    const rawImg = fixedAd.image || "";
+    const rawMobileImg = fixedAd.mobile_image || rawImg;
+    const imgSrc = resolveImageUrl(rawImg, "", fixedAd.updated_at);
+    const mobileImgSrc = resolveImageUrl(rawMobileImg, "", fixedAd.updated_at);
+    const targetLink = fixedAd.link || `/product/${fixedAd.id}`;
+    const badgeText = fixedAd.badge || (fixedAd.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED");
+    const isExternal = targetLink.startsWith("http");
+
+    const BannerContent = (
+      <div className="relative w-full h-[140px] sm:h-[160px] md:h-[180px] rounded-2xl overflow-hidden shadow-sm hover:shadow-xl border border-stone-200/90 transition-all duration-300 group bg-stone-900 cursor-pointer">
+        <SmartImage
+          src={imgSrc}
+          alt={fixedAd.title || "Nari Pehnawa Collection"}
+          className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+        />
+        <SmartImage
+          src={mobileImgSrc}
+          alt={fixedAd.title || "Nari Pehnawa Collection"}
+          className="sm:hidden absolute inset-0 w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-out"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/30 pointer-events-none" />
+        <div className="absolute inset-0 p-4 sm:p-6 flex flex-col justify-between pointer-events-none">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1 text-[10px] sm:text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider text-white bg-[#8B0000] border border-white/20 backdrop-blur-sm">
+              <Sparkles className="w-3 h-3" />
+              {badgeText}
+            </span>
+            <span className="text-xs sm:text-sm text-white/90 font-medium flex items-center gap-1 group-hover:text-white transition-colors">
+              Shop Now
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </span>
+          </div>
+
+          <div>
+            <h3 className="text-base sm:text-xl md:text-2xl font-bold text-white tracking-wide line-clamp-1 drop-shadow-sm font-serif">
+              {fixedAd.title}
+            </h3>
+            <div className="flex items-center gap-3 mt-1.5">
+              {fixedAd.price !== undefined && fixedAd.price !== null && (
+                <span className="text-sm sm:text-base font-bold text-amber-300 font-mono">
+                  ₹{Number(fixedAd.price).toLocaleString("en-IN")}
+                </span>
+              )}
+              {fixedAd.original_price && fixedAd.original_price > fixedAd.price && (
+                <span className="text-xs sm:text-sm text-stone-300 line-through font-mono">
+                  ₹{Number(fixedAd.original_price).toLocaleString("en-IN")}
+                </span>
+              )}
+              {fixedAd.subtitle && (
+                <span className="text-xs text-stone-300 line-clamp-1">
+                  • {fixedAd.subtitle}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+
+    return (
+      <section className="relative w-full py-4 bg-gradient-to-b from-stone-50 via-white to-stone-50 border-b border-stone-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6">
+          {isExternal ? (
+            <a href={targetLink} target="_blank" rel="noopener noreferrer" className="block">
+              {BannerContent}
+            </a>
+          ) : (
+            <Link to={targetLink} className="block">
+              {BannerContent}
+            </Link>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  // ── Slider Mode: Automatically rotates advertisements, pauses on hover, smooth transitions ──
   return (
-    <section className="relative w-full py-3 sm:py-4 bg-gradient-to-b from-stone-50 via-white to-stone-50 border-b border-stone-200/70 overflow-hidden select-none">
+    <section className="relative w-full py-4 bg-gradient-to-b from-stone-50 via-white to-stone-50 border-b border-stone-200/80 overflow-hidden select-none">
       <div
-        className="relative max-w-7xl mx-auto px-2 sm:px-4"
+        className="relative max-w-7xl mx-auto px-2 sm:px-6"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => {
           setIsPaused(false);
           onMouseUp();
         }}
       >
-        {/* Subtle Edge Fade Masks for seamless sliding without arrow buttons */}
+        {/* Navigation Arrows for Desktop / Tablet */}
+        <button
+          onClick={handlePrev}
+          aria-label="Previous Slide"
+          className="hidden md:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/95 text-stone-700 hover:text-white hover:bg-[#8B0000] border border-stone-300 shadow-md items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+
+        <button
+          onClick={handleNext}
+          aria-label="Next Slide"
+          className="hidden md:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/95 text-stone-700 hover:text-white hover:bg-[#8B0000] border border-stone-300 shadow-md items-center justify-center transition-all cursor-pointer hover:scale-105 active:scale-95"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+
+        {/* Subtle Edge Fade Masks */}
         <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 sm:w-16 bg-gradient-to-r from-stone-50 via-stone-50/80 to-transparent z-10" />
         <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 sm:w-16 bg-gradient-to-l from-stone-50 via-stone-50/80 to-transparent z-10" />
 
@@ -176,54 +274,77 @@ const AdvertisementStrip = () => {
         >
           {displayAds.map((ad, idx) => {
             const rawImg = ad.image || "";
-            const imgSrc =
-              rawImg.trim() !== ""
-                ? resolveImageUrl(rawImg, DEFAULT_HERO_FALLBACK)
-                : DEFAULT_HERO_FALLBACK;
-            const targetLink = ad.link || ad.cta_link || "/category/sale";
-            const badgeText = ad.badge || "SPECIAL OFFER";
+            const rawMobileImg = ad.mobile_image || rawImg;
+            const imgSrc = resolveImageUrl(rawImg, "", ad.updated_at);
+            const mobileImgSrc = resolveImageUrl(rawMobileImg, "", ad.updated_at);
+            const targetLink = ad.link || `/product/${ad.id}`;
+            const badgeText = ad.badge || (ad.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED");
             const isExternal = targetLink.startsWith("http");
 
             const CardInner = (
-              <div className="relative w-[280px] sm:w-[340px] md:w-[380px] lg:w-[400px] h-[130px] sm:h-[148px] md:h-[160px] rounded-2xl overflow-hidden shadow-xs hover:shadow-xl border border-stone-200 transition-all duration-300 group/card flex-shrink-0 bg-stone-900 cursor-pointer">
+              <div className="relative w-[280px] sm:w-[330px] md:w-[360px] lg:w-[380px] h-[135px] sm:h-[150px] md:h-[160px] rounded-2xl overflow-hidden shadow-xs hover:shadow-xl border border-stone-200/90 transition-all duration-300 group/card flex-shrink-0 bg-stone-900 cursor-pointer">
                 {/* Background Image */}
-                <img
+                <SmartImage
                   src={imgSrc}
-                  alt={ad.title || "Nari Pehnawa Offer"}
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = DEFAULT_HERO_FALLBACK;
-                  }}
+                  alt={ad.title || "Nari Pehnawa Collection"}
+                  width={380}
+                  height={160}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  decoding={idx === 0 ? "sync" : "async"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
+                />
+                <SmartImage
+                  src={mobileImgSrc}
+                  alt={ad.title || "Nari Pehnawa Collection"}
+                  width={320}
+                  height={150}
+                  loading={idx === 0 ? "eager" : "lazy"}
+                  decoding={idx === 0 ? "sync" : "async"}
+                  fetchPriority={idx === 0 ? "high" : "low"}
+                  className="sm:hidden absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
                 />
 
-                {/* Dark Luxury Gradient Overlay (Brand Maroon & Black Tint) */}
-                <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/25 z-10 pointer-events-none" />
+                {/* Dark Luxury Gradient Overlay */}
+                <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/30 z-10 pointer-events-none" />
 
                 {/* Content Overlay */}
-                <div className="absolute inset-0 z-20 p-3 sm:p-4 flex flex-col justify-between pointer-events-none">
-                  {/* Top Badge (Royal Maroon & Crisp White) */}
+                <div className="absolute inset-0 z-20 p-3.5 sm:p-4 flex flex-col justify-between pointer-events-none">
+                  {/* Top Badge & CTA */}
                   <div className="flex items-center justify-between">
-                    <span className="inline-block text-[9px] sm:text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm text-white bg-[#780016] border border-white/30 backdrop-blur-sm">
+                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-sm text-white bg-[#8B0000] border border-white/20 backdrop-blur-sm">
+                      <Sparkles className="w-2.5 h-2.5" />
                       {badgeText}
                     </span>
                     <span className="text-[10px] sm:text-xs text-white/90 font-medium flex items-center gap-1 group-hover/card:text-white transition-colors">
-                      Explore{" "}
+                      Shop Now
                       <ArrowRight className="w-3 h-3 group-hover/card:translate-x-1 transition-transform" />
                     </span>
                   </div>
 
-                  {/* Title & Subtitle */}
+                  {/* Title & Pricing */}
                   <div>
-                    <h4 className="text-xs sm:text-sm md:text-[15px] font-bold text-white tracking-wide line-clamp-1 drop-shadow-sm font-serif">
+                    <h4 className="text-xs sm:text-sm font-bold text-white tracking-wide line-clamp-1 drop-shadow-sm font-serif">
                       {ad.title}
                     </h4>
-                    {ad.subtitle && (
-                      <p className="text-[10px] sm:text-xs text-stone-200 font-normal line-clamp-1 mt-0.5 drop-shadow-xs">
-                        {ad.subtitle}
-                      </p>
-                    )}
+                    
+                    <div className="flex items-center gap-2 mt-1">
+                      {ad.price !== undefined && ad.price !== null && (
+                        <span className="text-xs sm:text-sm font-bold text-amber-300 font-mono">
+                          ₹{Number(ad.price).toLocaleString("en-IN")}
+                        </span>
+                      )}
+                      {ad.original_price && ad.original_price > ad.price && (
+                        <span className="text-[10px] sm:text-xs text-stone-300 line-through font-mono">
+                          ₹{Number(ad.original_price).toLocaleString("en-IN")}
+                        </span>
+                      )}
+                      {ad.subtitle && (
+                        <span className="text-[10px] text-stone-300 line-clamp-1">
+                          • {ad.subtitle}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -232,7 +353,7 @@ const AdvertisementStrip = () => {
             if (isExternal) {
               return (
                 <a
-                  key={`${ad.id || idx}-${idx}`}
+                  key={`${ad.id}-${idx}`}
                   href={targetLink}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -248,7 +369,7 @@ const AdvertisementStrip = () => {
 
             return (
               <Link
-                key={`${ad.id || idx}-${idx}`}
+                key={`${ad.id}-${idx}`}
                 to={targetLink}
                 onClick={(e) => {
                   if (hasMoved.current) e.preventDefault();

@@ -22,6 +22,7 @@ import {
   Percent,
 } from "lucide-react";
 import logoImg from "../assets/logo.png";
+import { formatIndianDate, getIndianYear } from "../utils/dateTime";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 const FRONTEND_ORIGIN = typeof window !== "undefined" ? window.location.origin : "https://naripehnawa.com";
@@ -186,7 +187,7 @@ const CreatorDashboard = () => {
 
                     {data.start_date && (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-200 shadow-sm">
-                        Started: {new Date(data.start_date).toLocaleDateString()}
+                        Started: {formatIndianDate(data.start_date)}
                       </span>
                     )}
                   </div>
@@ -488,7 +489,7 @@ const CreatorDashboard = () => {
                             {order.order_id}
                           </td>
                           <td className="py-3 px-4 text-gray-500">
-                            {new Date(order.date).toLocaleDateString()}
+                            {formatIndianDate(order.date)}
                           </td>
                           <td className="py-3 px-4 font-semibold text-gray-800">
                             ₹{(order.eligible_amount || 0).toLocaleString()}
@@ -555,7 +556,7 @@ const CreatorDashboard = () => {
 
       {/* ── Minimal Footer ─────────────────────────────────────────────────── */}
       <footer className="mt-12 py-6 border-t border-gray-200 text-center text-xs text-gray-400">
-        © {new Date().getFullYear()} Nari Pehnawa. All rights reserved. Private Creator Collaboration Portal.
+        © {getIndianYear()} Nari Pehnawa. All rights reserved. Private Creator Collaboration Portal.
       </footer>
     </div>
   );

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDateTime } from "../utils/dateTime";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ShoppingCart,
@@ -294,7 +295,7 @@ const SellerOrders = () => {
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {orders.map((o) => {
                   const addr = o.shipping_address || {};
-                  const createdDate = o.created_at ? new Date(o.created_at).toLocaleDateString() : "Recent";
+                  const createdDate = o.created_at ? formatIndianDateTime(o.created_at, "Recent") : "Recent";
                   return (
                     <tr key={o.id || o._id} className="hover:bg-slate-50/60 transition">
                       <td className="py-3.5 px-4 font-medium">
@@ -515,7 +516,7 @@ const SellerOrders = () => {
                     Order #{selectedOrder.order_number || selectedOrder.id}
                   </span>
                   <p className="text-[10px] text-slate-400 mt-0.5">
-                    Date: {selectedOrder.created_at ? new Date(selectedOrder.created_at).toLocaleDateString() : "Recent"}
+                    Date: {selectedOrder.created_at ? formatIndianDateTime(selectedOrder.created_at, "Recent") : "Recent"}
                   </p>
                 </div>
               </div>

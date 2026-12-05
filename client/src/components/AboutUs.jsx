@@ -506,7 +506,7 @@ const AboutUs = () => {
                 <div className="w-10 h-10 rounded-full bg-rose-50 text-[#780016] flex items-center justify-center mx-auto">
                   <RotateCcw className="w-5 h-5" />
                 </div>
-                <h4 className="font-serif text-sm font-bold text-gray-900">Easy 15-Day Returns</h4>
+                <h4 className="font-serif text-sm font-bold text-gray-900">Easy 7-Day Returns</h4>
                 <p className="text-xs text-gray-600 leading-relaxed font-normal">
                   Hassle-free size exchange and return support so you can shop with complete confidence.
                 </p>

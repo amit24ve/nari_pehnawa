@@ -349,9 +349,11 @@ const Footer = () => {
             <ul className="space-y-2.5">
               {[
                 ["FAQs", "/support/faqs"],
+                ["Contact Us", "/support/contact-us"],
                 ["Track Order", "/track-order"],
                 ["Size Guide", "/support/size-guide"],
                 ["Returns & Exchange", "/support/returns-exchange"],
+                ["Cancellation Policy", "/support/cancellation-policy"],
                 ["Shipping & Delivery", "/support/shipping-delivery"],
               ].map(([label, path]) => (
                 <li key={label}>
@@ -397,13 +399,19 @@ const Footer = () => {
                 <div className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-[#8B0000] flex-shrink-0 mt-0.5" />
                   <span className="text-[#3a0808] font-bold leading-relaxed drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
-                    Nari Pehnawa,<br />Sultanpur, Uttar Pradesh, India, 228151
+                    Nari Pehnawa,<br />Station Road, Kurebhar,<br />Sultanpur, Uttar Pradesh, India, 228151
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Mail className="w-4 h-4 text-[#8B0000] flex-shrink-0" />
                   <a href="mailto:support@naripehnawa.com" className="text-[#3a0808] font-bold hover:text-[#8B0000] transition-colors drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
                     support@naripehnawa.com
+                  </a>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="w-4 h-4 text-[#8B0000] flex-shrink-0" />
+                  <a href="tel:+919807429743" className="text-[#3a0808] font-bold hover:text-[#8B0000] transition-colors drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)]">
+                    +91 98074 29743
                   </a>
                 </div>
               </div>

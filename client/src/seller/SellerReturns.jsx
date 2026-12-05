@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { formatIndianDate } from "../utils/dateTime";
 import { Link } from "react-router-dom";
 import {
   RotateCcw,
@@ -206,7 +207,7 @@ const SellerReturns = () => {
                       )}
                     </div>
                     <span className="text-[11px] text-slate-400 mt-0.5 block">
-                      Date: {ret.created_at ? new Date(ret.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "Recent"}
+                      Date: {ret.created_at ? formatIndianDate(ret.created_at, "Recent") : "Recent"}
                     </span>
                   </div>
 

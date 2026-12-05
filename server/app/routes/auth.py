@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends, Header
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, EmailStr
 from app.database import get_database
-from app.security import verify_password, create_access_token
+from app.security import verify_password, create_access_token, verify_token
+from bson import ObjectId
 from app.services.mobile_session_service import issue_refresh
 from typing import Optional
 from datetime import datetime, timezone, timedelta
@@ -27,6 +29,7 @@ router.include_router(google_mobile.router)
 
 class PhoneSendOTPRequest(BaseModel):
     phone: str
+    channel: Optional[str] = "sms"
 
 
 class PhoneVerifyOTPRequest(BaseModel):
@@ -38,6 +41,7 @@ class PhoneVerifyOTPRequest(BaseModel):
 
 class PhoneResendOTPRequest(BaseModel):
     phone: str
+    channel: Optional[str] = "sms"
 
 
 def normalize_indian_phone(phone: str) -> str:
@@ -81,9 +85,15 @@ def phone_send_otp(request: PhoneSendOTPRequest):
         "created_at": now_utc
     })
 
-    # Dispatch via APITxT SMS Provider
+    # Dispatch via APITxT SMS Provider (with WhatsApp auto-fallback)
     from app.services.sms_service import send_otp_sms
-    sms_res = send_otp_sms(phone_clean, otp_code)
+    req_channel = getattr(request, "channel", "sms") or "sms"
+    sms_res = send_otp_sms(phone_clean, otp_code, channel=req_channel)
+    if not sms_res.get("success") and req_channel == "sms":
+        # Fallback to WhatsApp channel if SMS dispatch hits low balance or operator rejection
+        wa_res = send_otp_sms(phone_clean, otp_code, channel="whatsapp")
+        if wa_res.get("success"):
+            sms_res = wa_res
 
     # Check if this phone number belongs to existing user or seller
     user = users.find_one({"$or": [{"phone": phone_clean}, {"phone": f"+91{phone_clean}"}, {"phone": f"91{phone_clean}"}]})
@@ -127,9 +137,14 @@ def phone_resend_otp(request: PhoneResendOTPRequest):
         "created_at": now_utc
     })
 
-    # Dispatch via APITxT SMS Provider
+    # Dispatch via APITxT SMS Provider (with WhatsApp auto-fallback)
     from app.services.sms_service import send_otp_sms
-    send_otp_sms(phone_clean, otp_code)
+    req_channel = getattr(request, "channel", "sms") or "sms"
+    sms_res = send_otp_sms(phone_clean, otp_code, channel=req_channel)
+    if not sms_res.get("success") and req_channel == "sms":
+        wa_res = send_otp_sms(phone_clean, otp_code, channel="whatsapp")
+        if wa_res.get("success"):
+            sms_res = wa_res
 
     return {
         "success": True,
@@ -627,7 +642,67 @@ def login(request: LoginRequest):
     user = users.find_one({"$or": query_or})
     seller = db["sellers"].find_one({"$or": query_or})
 
-    # Case 1: Account registered as a Seller
+    # Case 2: Strict Admin Check FIRST - Admins take absolute precedence
+    is_admin_account = bool(user and user.get("role") in ("admin", "super_admin") and user.get("is_admin") is True)
+    if is_admin_account:
+        hashed = user.get("password_hash")
+        plain = user.get("password")
+        admin_pass_valid = False
+        if hashed and verify_password(request.password, hashed):
+            admin_pass_valid = True
+        elif plain and str(plain).strip() == str(request.password).strip():
+            admin_pass_valid = True
+            try:
+                new_h = get_password_hash(request.password)
+                users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_h}, "$unset": {"password": ""}})
+            except Exception:
+                pass
+        elif hashed and str(hashed).strip() == str(request.password).strip():
+            admin_pass_valid = True
+            try:
+                new_h = get_password_hash(request.password)
+                users.update_one({"_id": user["_id"]}, {"$set": {"password_hash": new_h}})
+            except Exception:
+                pass
+
+        if not admin_pass_valid:
+            raise HTTPException(
+                status_code=401,
+                detail="Incorrect password for Administrator account. Please try again."
+            )
+
+        token = create_access_token({
+            "sub": str(user["_id"]),
+            "email": user.get("email"),
+            "role": "admin",
+            "is_admin": True,
+            "token_version": user.get("token_version", 1)
+        })
+        user_out = {
+            "id": str(user["_id"]),
+            "email": user.get("email"),
+            "name": user.get("name", "Super Admin"),
+            "full_name": user.get("full_name") or user.get("name", "Super Admin"),
+            "role": "admin",
+            "is_admin": True
+        }
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "role": "admin",
+            "is_admin": True,
+            "redirect_url": "/admin/dashboard",
+            "user": user_out
+        }
+
+    # Case 3: No user and no seller
+    if not user and not seller:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid email or password. Please check your credentials or register."
+        )
+
+    # Case 4: Seller account verification
     if seller and not user:
         hashed_s = seller.get("password_hash")
         plain_s = seller.get("password")
@@ -686,16 +761,9 @@ def login(request: LoginRequest):
             "seller": seller_out
         }
 
-    # Case 2: No user and no seller
-    if not user:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid email or password. Please check your credentials or register."
-        )
-
-    # Case 3: User found - verify password
-    hashed = user.get("password_hash")
-    plain = user.get("password")
+    # Case 5: Regular User found - verify password
+    hashed = user.get("password_hash") if user else None
+    plain = user.get("password") if user else None
     user_password_valid = False
 
     if hashed and verify_password(request.password, hashed):
@@ -752,8 +820,8 @@ def login(request: LoginRequest):
             detail="Incorrect password. Please try again or reset your password."
         )
 
-    # If the user is also registered as a seller or role == "seller"
-    if seller or user.get("role") == "seller":
+    # Check if seller role is explicitly intended (non-admin)
+    if user.get("role") == "seller":
         seller_id = str(seller["_id"]) if seller else str(user["_id"])
         token = create_access_token({
             "sub": seller_id,
@@ -1108,16 +1176,36 @@ def google_callback(code: Optional[str] = None, error: Optional[str] = None, sta
 
 @router.post("/logout")
 def logout(authorization: Optional[str] = Header(None)):
-    """Logout endpoint - clears user session"""
-    # In a stateless JWT setup, logout is handled client-side by removing the token
-    # This endpoint can be used for logging purposes or token blacklisting in the future
-
-    if authorization:
-        # Here you could add logic to blacklist the token if needed
-        # For now, we just return success
-        pass
+    """Logout endpoint - invalidates active JWTs server-side by incrementing token_version."""
+    invalidated = False
+    if authorization and authorization.startswith("Bearer "):
+        token_str = authorization.split("Bearer ", 1)[-1].strip()
+        if token_str:
+            try:
+                payload = verify_token(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token_str))
+                sub = str(payload.get("sub") or "").strip()
+                email = str(payload.get("email") or "").strip().lower()
+                db = get_database()
+                query_clauses = []
+                if sub:
+                    if ObjectId.is_valid(sub):
+                        query_clauses.append({"_id": ObjectId(sub)})
+                    query_clauses.append({"id": sub})
+                    query_clauses.append({"email": sub.lower()})
+                if email:
+                    query_clauses.append({"email": email})
+                if query_clauses:
+                    user_filter = {"$or": query_clauses}
+                    db["users"].update_many(user_filter, {"$inc": {"token_version": 1}})
+                    db["sellers"].update_many(user_filter, {"$inc": {"token_version": 1}})
+                    if sub:
+                        db["mobile_refresh_sessions"].delete_many({"user_id": sub})
+                    invalidated = True
+            except Exception:
+                pass
 
     return {
-        "message": "Successfully logged out",
-        "success": True
+        "message": "Successfully logged out. Session invalidated.",
+        "success": True,
+        "session_invalidated": invalidated,
     }

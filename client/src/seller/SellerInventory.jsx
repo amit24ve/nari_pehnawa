@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDateTime } from "../utils/dateTime";
 import { useSearchParams } from "react-router-dom";
 import {
   Boxes,
@@ -310,7 +311,7 @@ const SellerInventory = () => {
                   {logs.map((l, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50">
                       <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                        {l.created_at ? new Date(l.created_at).toLocaleString() : "Recent"}
+                        {l.created_at ? formatIndianDateTime(l.created_at, "Recent") : "Recent"}
                       </td>
                       <td className="py-3 px-4 font-bold text-slate-900">
                         {l.product_name || `Product #${l.product_id?.substring(0, 8)}`}

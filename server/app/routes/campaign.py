@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from app.database import get_database
 from app.security import require_admin, get_current_user, SECRET_KEY, ALGORITHM
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/campaign", tags=["Campaign"])
 
@@ -107,8 +108,8 @@ def _ensure_default_campaign(db) -> dict:
             "banner_height": 320,
             "text_color": "#8B0000",
             "slots": slots,
-            "created_at": datetime.now(),
-            "updated_at": datetime.now(),
+            "created_at": now_utc(),
+            "updated_at": now_utc(),
         }
         db["campaign_showcase"].insert_one(default_doc)
         return default_doc
@@ -268,7 +269,7 @@ def vote_campaign_product(
         new_idx = slot_map[new_slot_id]
         slots[new_idx]["votes"] = slots[new_idx].get("votes", 0) + 1
 
-        update_fields = {"slot_id": new_slot_id, "updated_at": datetime.now()}
+        update_fields = {"slot_id": new_slot_id, "updated_at": now_utc()}
         if user_id:
             update_fields["user_id"] = str(user_id)
         if visitor_id:
@@ -286,7 +287,7 @@ def vote_campaign_product(
         doc = {
             "slot_id": new_slot_id,
             "product_id": data.product_id,
-            "created_at": datetime.now(),
+            "created_at": now_utc(),
         }
         if user_id:
             doc["user_id"] = str(user_id)
@@ -298,7 +299,7 @@ def vote_campaign_product(
     # Save updated slots back to campaign_showcase
     db["campaign_showcase"].update_one(
         {"key": "active_campaign"},
-        {"$set": {"slots": slots, "updated_at": datetime.now()}}
+        {"$set": {"slots": slots, "updated_at": now_utc()}}
     )
 
     return {
@@ -334,7 +335,7 @@ def update_admin_campaign_config(data: CampaignUpdate, _admin=Depends(require_ad
     """Admin endpoint to update the campaign banner texts, product selections, tags, and images."""
     db = get_database()
     update_data = data.model_dump()
-    update_data["updated_at"] = datetime.now()
+    update_data["updated_at"] = now_utc()
 
     db["campaign_showcase"].update_one(
         {"key": "active_campaign"},
@@ -356,7 +357,7 @@ def reset_campaign_votes(_admin=Depends(require_admin)):
 
     db["campaign_showcase"].update_one(
         {"key": "active_campaign"},
-        {"$set": {"slots": slots, "updated_at": datetime.now()}}
+        {"$set": {"slots": slots, "updated_at": now_utc()}}
     )
     db["campaign_votes"].delete_many({})
     clear_api_cache()

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 from datetime import datetime
+from app.utils.timezone import now_utc
 
 
 class ProductBase(BaseModel):
@@ -47,6 +48,10 @@ class ProductBase(BaseModel):
     buy_qty: Optional[int] = None
     get_free_qty: Optional[int] = None
     mega_sale_price: Optional[float] = None
+    offer_description: Optional[str] = None
+    bogo_start_date: Optional[str] = None
+    bogo_end_date: Optional[str] = None
+    offer_visibility: Optional[bool] = True
     is_returnable: bool = True
     return_policy: Optional[str] = "Easy 3-Day Returns"
     return_days: Optional[int] = 3
@@ -116,6 +121,10 @@ class ProductUpdate(BaseModel):
     buy_qty: Optional[int] = None
     get_free_qty: Optional[int] = None
     mega_sale_price: Optional[float] = None
+    offer_description: Optional[str] = None
+    bogo_start_date: Optional[str] = None
+    bogo_end_date: Optional[str] = None
+    offer_visibility: Optional[bool] = None
     is_returnable: Optional[bool] = None
     return_policy: Optional[str] = None
     return_days: Optional[int] = None
@@ -137,8 +146,8 @@ class ProductUpdate(BaseModel):
 
 class Product(ProductBase):
     id: str = Field(alias="_id")
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 from datetime import datetime
+from app.utils.timezone import format_ist_invoice_date
 from typing import Optional
 
 from reportlab.lib import colors
@@ -96,11 +97,7 @@ class InvoiceService:
     # ── sections ─────────────────────────────────────────────────────────
 
     def _build_header(self, order: dict, invoice_number: Optional[str]) -> list:
-        created_at = order.get("created_at")
-        if isinstance(created_at, datetime):
-            date_str = created_at.strftime("%d/%m/%Y")
-        else:
-            date_str = datetime.now().strftime("%d/%m/%Y")
+        date_str = format_ist_invoice_date(order.get("created_at"))
 
         inv_no = invoice_number or f"Retail{order.get('order_number', '00001')}"
 

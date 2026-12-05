@@ -8,6 +8,7 @@ from bson import ObjectId
 from fastapi import HTTPException
 
 from app.security import create_access_token
+from app.utils.timezone import now_utc
 
 SESSION_DAYS = 90
 
@@ -24,7 +25,7 @@ def ensure_indexes(db):
 def issue_refresh(db, user_id):
     ensure_indexes(db)
     token = secrets.token_urlsafe(48)
-    now = datetime.utcnow()
+    now = now_utc()
     db.mobile_refresh_sessions.insert_one({
         "token_hash": _digest(token), "user_id": str(user_id),
         "created_at": now, "expires_at": now + timedelta(days=SESSION_DAYS),
@@ -33,7 +34,7 @@ def issue_refresh(db, user_id):
 
 
 def rotate_refresh(db, token):
-    now = datetime.utcnow()
+    now = now_utc()
     session = db.mobile_refresh_sessions.find_one_and_delete({
         "token_hash": _digest(token), "expires_at": {"$gt": now},
     })

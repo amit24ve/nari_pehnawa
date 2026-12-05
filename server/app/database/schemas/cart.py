@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
+from app.utils.timezone import now_utc
 
 
 class CartItemBase(BaseModel):
@@ -16,7 +17,7 @@ class CartItemCreate(CartItemBase):
 
 
 class CartItem(CartItemBase):
-    added_at: datetime = Field(default_factory=datetime.now)
+    added_at: datetime = Field(default_factory=now_utc)
 
 
 class CartBase(BaseModel):
@@ -34,8 +35,8 @@ class CartUpdate(BaseModel):
 
 class Cart(CartBase):
     id: str = Field(alias="_id")
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
     total_amount: float = 0.0
     total_items: int = 0
 

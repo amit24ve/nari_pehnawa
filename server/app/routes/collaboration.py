@@ -36,6 +36,8 @@ class CreateCreatorRequest(BaseModel):
     commission_basis: str = Field(default="eligible_subtotal")
     email: Optional[str] = None
     phone: Optional[str] = None
+    social_platform: Optional[str] = "Instagram"
+    followers_count: Optional[str] = None
     instagram_handle: Optional[str] = None
     notes: Optional[str] = None
     approved_products: Optional[List[str]] = None
@@ -50,6 +52,8 @@ class UpdateCreatorRequest(BaseModel):
     commission_basis: Optional[str] = None
     email: Optional[str] = None
     phone: Optional[str] = None
+    social_platform: Optional[str] = None
+    followers_count: Optional[str] = None
     instagram_handle: Optional[str] = None
     notes: Optional[str] = None
     approved_products: Optional[List[str]] = None
@@ -149,7 +153,7 @@ def get_creator_dashboard(
     if range_filter == "today":
         start_filter = now.replace(hour=0, minute=0, second=0, microsecond=0)
     elif range_filter == "7d":
-        start_filter = now - (datetime.now() - datetime.now())  # 7 days
+        start_filter = now - (now_utc() - now_utc())  # 7 days
         from datetime import timedelta
         start_filter = now - timedelta(days=7)
     elif range_filter == "30d":
@@ -201,6 +205,8 @@ def create_admin_collaboration(
             commission_basis=payload.commission_basis,
             email=payload.email,
             phone=payload.phone,
+            social_platform=payload.social_platform,
+            followers_count=payload.followers_count,
             instagram_handle=payload.instagram_handle,
             notes=payload.notes,
             approved_products=payload.approved_products,
@@ -259,6 +265,7 @@ def export_collaborations_csv(current_user: dict = Depends(require_admin)):
         "Created At",
     ])
 
+    from app.utils.timezone import format_ist_csv, now_ist
     for c in creators:
         writer.writerow([
             c["id"],
@@ -277,11 +284,11 @@ def export_collaborations_csv(current_user: dict = Depends(require_admin)):
             c.get("commission_earned", 0.0),
             c.get("commission_paid", 0.0),
             c.get("outstanding_liability", 0.0),
-            str(c.get("created_at", "")),
+            format_ist_csv(c.get("created_at")),
         ])
 
     csv_data = output.getvalue()
-    filename = f"nari_pehnawa_influencers_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    filename = f"nari_pehnawa_influencers_{now_ist().strftime('%Y%m%d_%H%M%S')}.csv"
     return Response(
         content=csv_data,
         media_type="text/csv",

@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+from app.utils.timezone import now_utc
 
 
 class ReviewBase(BaseModel):
@@ -36,8 +37,8 @@ class ReviewUpdate(BaseModel):
 class Review(ReviewBase):
     id: str = Field(alias="_id")
     status: str = "pending"  # pending, approved, rejected
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
     helpful_count: int = 0
 
     class Config:

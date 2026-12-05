@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
-import { resolveImageUrl, DEFAULT_HERO_FALLBACK } from "../utils/imageUrl";
+import { resolveImageUrl } from "../utils/imageUrl";
+import SmartImage from "./SmartImage";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -36,26 +37,43 @@ const Categories = () => {
   const hasMoved = useRef(false);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/categories/?is_active=true`)
-      .then((r) => {
-        if (!r.ok) throw new Error("Network response was not ok");
-        return r.json();
-      })
-      .then((data) => {
-        if (Array.isArray(data)) {
-          const sorted = [...data].sort(
-            (a, b) => (a.display_order || 99) - (b.display_order || 99)
-          );
-          setCategories(sorted);
-        } else {
-          setCategories([]);
-        }
-      })
-      .catch((err) => {
-        console.error("Categories fetch error:", err);
-        setCategories([]);
-      })
-      .finally(() => setLoading(false));
+    let activeController = null;
+    const loadCategories = () => {
+      if (activeController) activeController.abort();
+      activeController = new AbortController();
+      const controller = activeController;
+      fetch(`${API_BASE_URL}/categories/?is_active=true`, { signal: controller.signal })
+        .then((r) => {
+          if (!r.ok) throw new Error("Network response was not ok");
+          return r.json();
+        })
+        .then((data) => {
+          if (Array.isArray(data)) {
+            const sorted = [...data].sort(
+              (a, b) => (a.display_order || 99) - (b.display_order || 99)
+            );
+            setCategories(sorted);
+          } else {
+            setCategories([]);
+          }
+        })
+        .catch((err) => {
+          if (err.name !== "AbortError") {
+            console.error("Categories fetch error:", err);
+            setCategories([]);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    };
+
+    loadCategories();
+    window.addEventListener("np_cache_invalidated", loadCategories);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", loadCategories);
+      if (activeController) activeController.abort();
+    };
   }, []);
 
   const getCategoryLink = (cat) => {
@@ -69,8 +87,8 @@ const Categories = () => {
 
   const getCategoryImage = (cat) => {
     if (cat.image && cat.image.trim() !== "")
-      return resolveImageUrl(cat.image, DEFAULT_HERO_FALLBACK);
-    return DEFAULT_HERO_FALLBACK;
+      return resolveImageUrl(cat.image, "", cat.updated_at);
+    return "";
   };
 
   const getCategoryBadge = (cat) => {
@@ -220,7 +238,7 @@ const Categories = () => {
             onMouseUp={onMouseUp}
             onTouchStart={() => setIsPaused(true)}
             onTouchEnd={() => setIsPaused(false)}
-            className="flex items-end gap-6 sm:gap-8 md:gap-9 overflow-x-auto scrollbar-hide py-3 px-3 cursor-grab active:cursor-grabbing"
+            className="flex items-start gap-6 sm:gap-8 md:gap-9 overflow-x-auto scrollbar-hide py-3 px-3 cursor-grab active:cursor-grabbing"
             style={{ scrollBehavior: "auto" }}
           >
             {displayCategories.map((category, index) => {
@@ -254,15 +272,13 @@ const Categories = () => {
                     >
                       {/* Inner Circular Garment Frame */}
                       <div className="w-full h-full rounded-full overflow-hidden bg-white relative">
-                        <img
+                        <SmartImage
                           src={catImg}
                           alt={category.name}
-                          loading="lazy"
+                          width={136}
+                          height={156}
+                          loading={index < 5 ? "eager" : "lazy"}
                           className="w-full h-full rounded-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-108 pointer-events-none"
-                          onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.src = DEFAULT_HERO_FALLBACK;
-                          }}
                         />
 
                         {/* Subtle Glass Reflection Light */}
@@ -333,8 +349,8 @@ const Categories = () => {
                   </div>
 
                   {/* ── Category Information Below Pedestal ── */}
-                  <div className="mt-3 sm:mt-3.5 w-full px-1 z-20">
-                    <h3 className="text-xs sm:text-[13px] font-bold text-stone-900 tracking-wide line-clamp-1 group-hover:text-[#8B0000] transition-colors duration-200 font-serif">
+                  <div className="mt-3 sm:mt-3.5 w-full px-1 z-20 h-[44px] sm:h-[48px] flex flex-col justify-start">
+                    <h3 className="text-xs sm:text-[13px] font-bold text-stone-900 tracking-wide line-clamp-2 leading-tight group-hover:text-[#8B0000] transition-colors duration-200 font-serif">
                       {category.name}
                     </h3>
                     <p className="text-[10px] sm:text-[11px] text-stone-500 font-medium tracking-normal mt-0.5 truncate">

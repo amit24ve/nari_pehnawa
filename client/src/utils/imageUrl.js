@@ -1,29 +1,43 @@
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
-export const DEFAULT_FALLBACK_IMAGE = "/placeholder.png";
+export const DEFAULT_FALLBACK_IMAGE = "";
 
-export const DEFAULT_HERO_FALLBACK = "/hero_slide_1.png";
+export const DEFAULT_HERO_FALLBACK = "";
 
 /**
  * Resolves any image URL (relative uploads, API uploads, CDN, or local public files)
- * into a fully accessible absolute URL or clean public path.
+ * into a fully accessible absolute URL or clean public path, optionally appending a
+ * cache-busting version query param when `version` is provided.
  */
-export const resolveImageUrl = (img, fallback = DEFAULT_FALLBACK_IMAGE) => {
+export const resolveImageUrl = (img, fallback = DEFAULT_FALLBACK_IMAGE, version = null) => {
   if (!img || typeof img !== "string") return fallback;
   const trimmed = img.trim();
   if (!trimmed) return fallback;
 
+  const appendVersion = (urlStr) => {
+    if (!version || urlStr.startsWith("data:") || urlStr.startsWith("blob:")) return urlStr;
+    const v = typeof version === "string" || typeof version === "number"
+      ? encodeURIComponent(String(version).replace(/[^a-zA-Z0-9._-]/g, ""))
+      : "";
+    if (!v) return urlStr;
+    return `${urlStr}${urlStr.includes("?") ? "&" : "?"}v=${v}`;
+  };
+
+  // Auto-upgrade plain http to https to prevent mixed-content blocking
+  if (trimmed.startsWith("http://")) {
+    return appendVersion("https://" + trimmed.slice(7));
+  }
+
   // External, data URL or blob
   if (
-    trimmed.startsWith("http://") ||
     trimmed.startsWith("https://") ||
     trimmed.startsWith("data:") ||
     trimmed.startsWith("blob:")
   ) {
-    return trimmed;
+    return appendVersion(trimmed);
   }
 
-  // Local client public folder assets (e.g. /hero_slide_1.png, /logo.png)
+  // Local client public folder assets
   if (
     trimmed.startsWith("/hero_") ||
     trimmed.startsWith("/category_") ||
@@ -42,25 +56,22 @@ export const resolveImageUrl = (img, fallback = DEFAULT_FALLBACK_IMAGE) => {
     cleanPath = `/${cleanPath}`;
   }
 
-  // Clean any multiple /api/ prefixes
   while (cleanPath.startsWith("/api/api/")) {
     cleanPath = cleanPath.replace("/api/api/", "/api/");
   }
 
-  // If starts with /uploads/ without /api, map to /api/uploads/ for robust proxying
   if (cleanPath.startsWith("/uploads/")) {
     cleanPath = `/api${cleanPath}`;
   }
 
-  // If API_BASE is relative ("/api") and cleanPath already starts with "/api/", return directly
   const base = (API_BASE || "").trim().replace(/\/+$/, "");
   if (base === "/api" || base === "") {
-    return cleanPath;
+    return appendVersion(cleanPath);
   }
 
   if (base.endsWith("/api") && cleanPath.startsWith("/api/")) {
     cleanPath = cleanPath.substring(4);
   }
 
-  return `${base}${cleanPath}`;
+  return appendVersion(`${base}${cleanPath}`);
 };

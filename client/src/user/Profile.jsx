@@ -9,6 +9,7 @@ import {
     ExternalLink
 } from 'lucide-react';
 import OrderTracking from '../components/OrderTracking';
+import { formatIndianDate, formatIndianDateTime } from '../utils/dateTime';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://naripehnawa.com:7100';
 
@@ -982,7 +983,7 @@ const Profile = () => {
                                                         </span>
                                                     </div>
                                                     <p className="text-xs text-gray-500 mt-0.5">
-                                                        Placed on {order.created_at_ist || new Date(order.created_at || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                        Placed on {order.created_at_ist || formatIndianDate(order.created_at || Date.now())}
                                                     </p>
                                                 </div>
                                             </div>
@@ -1498,7 +1499,7 @@ const Profile = () => {
                                                 </div>
                                                 <div>
                                                     <p className="text-xs font-semibold text-gray-800">{tx.description || tx.reason || (isCredit ? 'Order Reward' : 'Redemption')}</p>
-                                                    <p className="text-[10px] text-gray-400 mt-0.5">{tx.created_at ? new Date(tx.created_at).toLocaleString('en-IN') : 'Recent'}</p>
+                                                    <p className="text-[10px] text-gray-400 mt-0.5">{tx.created_at ? formatIndianDateTime(tx.created_at, 'Recent') : 'Recent'}</p>
                                                 </div>
                                             </div>
                                             <span className={`text-xs font-bold ${isCredit ? 'text-emerald-600' : 'text-red-600'}`}>

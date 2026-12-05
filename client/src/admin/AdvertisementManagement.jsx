@@ -14,8 +14,26 @@ import {
   Sparkles,
   CheckCircle2,
   ArrowRight,
+  Sliders,
+  Layers,
+  Search,
+  Filter,
+  Package,
+  Calendar,
+  CheckSquare,
+  Square,
+  RefreshCw,
+  Monitor,
+  Smartphone,
+  Play,
+  Pause,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
-import { resolveImageUrl, DEFAULT_HERO_FALLBACK } from "../utils/imageUrl";
+import { resolveImageUrl } from "../utils/imageUrl";
 
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -29,22 +47,63 @@ const authHeaders = () => ({
 
 const DEFAULT_AD_FORM = {
   image: "",
+  mobile_image: "",
   title: "",
   subtitle: "",
   badge: "SPECIAL DEAL",
+  cta_text: "Shop Now",
   link: "/category/sale",
   order: 0,
   is_active: true,
   accent_color: "#780016",
+  start_date: "",
+  end_date: "",
+};
+
+const DEFAULT_CAMPAIGN_CONFIG = {
+  is_enabled: true,
+  campaign_title: "Trending Festive Collection",
+  display_mode: "slider", // "slider" | "fixed"
+  fixed_ad_id: null,
+  mode: "selected", // "selected" (Strict Admin Selection - single source of truth)
+  selected_product_ids: [],
+  category_filter: "all",
+  deal_type_filter: "all",
+  min_price: "",
+  max_price: "",
+  only_in_stock: true,
+  auto_slide_speed: 3500,
+  start_date: "",
+  end_date: "",
 };
 
 const AdvertisementManagement = () => {
+  const [activeTab, setActiveTab] = useState("campaign"); // "campaign" | "custom_cards"
+
+  // Campaign State
+  const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN_CONFIG);
+  const [campaignLoading, setCampaignLoading] = useState(true);
+  const [campaignSaving, setCampaignSaving] = useState(false);
+
+  // Live Preview Modal State (Desktop & Mobile view)
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [previewDevice, setPreviewDevice] = useState("desktop"); // "desktop" | "mobile"
+  const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
+
+  // Products for Campaign Selection
+  const [catalogProducts, setCatalogProducts] = useState([]);
+  const [productSearch, setProductSearch] = useState("");
+  const [productCategoryFilter, setProductCategoryFilter] = useState("all");
+  const [productDealFilter, setProductDealFilter] = useState("all");
+  const [productStockFilter, setProductStockFilter] = useState("all"); // "all" | "in_stock" | "out_of_stock"
+
+  // Custom Cards State
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
 
-  // Modal states
+  // Modal states for Custom Cards
   const [showModal, setShowModal] = useState(false);
   const [editingAd, setEditingAd] = useState(null);
   const [formData, setFormData] = useState(DEFAULT_AD_FORM);
@@ -52,9 +111,9 @@ const AdvertisementManagement = () => {
   const [uploadingImage, setUploadingImage] = useState(false);
   const fileInputRef = useRef(null);
 
+  // Load Custom Ads
   const fetchAds = async () => {
     setLoading(true);
-    setError(null);
     try {
       const res = await fetch(`${API_BASE}/advertisements/?active_only=false`, {
         headers: { Authorization: `Bearer ${getToken()}` },
@@ -62,26 +121,166 @@ const AdvertisementManagement = () => {
       if (res.ok) {
         const data = await res.json();
         setAds(Array.isArray(data) ? data : []);
-      } else {
-        setError("Failed to fetch advertisements from server.");
       }
     } catch (e) {
-      setError("Network error fetching advertisements.");
+      console.warn("Failed to fetch custom ads:", e);
     } finally {
       setLoading(false);
     }
   };
 
+  // Load Dynamic Campaign Config & Catalog Products
+  const fetchCampaignData = async () => {
+    setCampaignLoading(true);
+    try {
+      const [cfgRes, prodRes] = await Promise.all([
+        fetch(`${API_BASE}/advertisements/campaign-config`, {
+          headers: { Authorization: `Bearer ${getToken()}` },
+        }).catch(() => null),
+        fetch(`${API_BASE}/products/?limit=100&_t=${Date.now()}`).catch(() => null),
+      ]);
+
+      if (cfgRes && cfgRes.ok) {
+        const cfgData = await cfgRes.json();
+        setCampaign(prev => ({
+          ...prev,
+          ...cfgData,
+          selected_product_ids: cfgData.selected_product_ids || [],
+          min_price: cfgData.min_price ?? "",
+          max_price: cfgData.max_price ?? "",
+        }));
+      }
+
+      if (prodRes && prodRes.ok) {
+        const prodData = await prodRes.json();
+        const list = Array.isArray(prodData) ? prodData : (prodData.products || []);
+        setCatalogProducts(list.filter(p => p.is_active !== false));
+      }
+    } catch (e) {
+      console.warn("Error fetching campaign data:", e);
+    } finally {
+      setCampaignLoading(false);
+    }
+  };
+
   useEffect(() => {
+    fetchCampaignData();
     fetchAds();
   }, []);
 
+  const handleSaveCampaign = async (e) => {
+    if (e) e.preventDefault();
+    if (campaignSaving) return;
+
+    const minP = campaign.min_price !== "" && campaign.min_price !== null ? Number(campaign.min_price) : null;
+    const maxP = campaign.max_price !== "" && campaign.max_price !== null ? Number(campaign.max_price) : null;
+    if (minP !== null && (Number.isNaN(minP) || minP < 0)) {
+      alert("Minimum price must be a non-negative number.");
+      return;
+    }
+    if (maxP !== null && (Number.isNaN(maxP) || maxP < 0)) {
+      alert("Maximum price must be a non-negative number.");
+      return;
+    }
+    if (minP !== null && maxP !== null && minP > maxP) {
+      alert("Minimum price cannot be greater than maximum price.");
+      return;
+    }
+
+    setCampaignSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        is_enabled: campaign.is_enabled !== false,
+        campaign_title: (campaign.campaign_title || "Trending Boutique Styles").trim(),
+        display_mode: campaign.display_mode === "fixed" ? "fixed" : "slider",
+        fixed_ad_id: campaign.fixed_ad_id || null,
+        mode: campaign.mode || "selected",
+        selected_product_ids: Array.isArray(campaign.selected_product_ids) ? campaign.selected_product_ids : [],
+        category_filter: campaign.category_filter || "all",
+        deal_type_filter: campaign.deal_type_filter || "all",
+        min_price: minP,
+        max_price: maxP,
+        only_in_stock: campaign.only_in_stock !== false,
+        auto_slide_speed: Math.max(500, parseInt(campaign.auto_slide_speed, 10) || 3500),
+        start_date: campaign.start_date ? String(campaign.start_date).trim() : null,
+        end_date: campaign.end_date ? String(campaign.end_date).trim() : null,
+      };
+
+      const res = await fetch(`${API_BASE}/advertisements/campaign-config`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        setSuccess("Dynamic advertisement slider campaign updated successfully!");
+        window.dispatchEvent(new Event("np_announcements_updated"));
+        setTimeout(() => setSuccess(null), 3500);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        const detailMsg = Array.isArray(data.detail)
+          ? data.detail.map((d) => `${(d.loc || []).slice(-1)[0]}: ${d.msg}`).join("; ")
+          : data.detail;
+        alert(detailMsg || "Failed to update campaign configuration");
+      }
+    } catch (err) {
+      alert("Network error updating campaign: " + err.message);
+    } finally {
+      setCampaignSaving(false);
+    }
+  };
+
+  const handleToggleProductSelection = (productId) => {
+    setCampaign(prev => {
+      const exists = prev.selected_product_ids.includes(productId);
+      const updated = exists
+        ? prev.selected_product_ids.filter(id => id !== productId)
+        : [...prev.selected_product_ids, productId];
+      return {
+        ...prev,
+        mode: "selected",
+        selected_product_ids: updated,
+      };
+    });
+  };
+
+  const handleSelectAllFiltered = () => {
+    const allFilteredIds = filteredCatalog.map(p => p.id || p._id);
+    setCampaign(prev => ({
+      ...prev,
+      mode: "selected",
+      selected_product_ids: Array.from(new Set([...prev.selected_product_ids, ...allFilteredIds])),
+    }));
+  };
+
+  const handleClearSelection = () => {
+    setCampaign(prev => ({
+      ...prev,
+      selected_product_ids: [],
+    }));
+  };
+
+  // Filter Catalog Products
+  const filteredCatalog = catalogProducts.filter(p => {
+    const nameMatch = (p.name || "").toLowerCase().includes(productSearch.toLowerCase());
+    const catMatch = productCategoryFilter === "all" || (p.category || "") === productCategoryFilter;
+    const dealMatch = productDealFilter === "all" || (p.deal_type || "") === productDealFilter;
+
+    let stockMatch = true;
+    const inStock = (p.stock || 0) > 0 || (p.sizes && p.sizes.length > 0);
+    if (productStockFilter === "in_stock") stockMatch = inStock;
+    if (productStockFilter === "out_of_stock") stockMatch = !inStock;
+
+    return nameMatch && catMatch && dealMatch && stockMatch;
+  });
+
+  const categories = Array.from(new Set(catalogProducts.map(p => p.category).filter(Boolean)));
+
+  // Custom Ads Handlers
   const openCreateModal = () => {
     setEditingAd(null);
-    setFormData({
-      ...DEFAULT_AD_FORM,
-      order: ads.length + 1,
-    });
+    setFormData({ ...DEFAULT_AD_FORM, order: ads.length + 1 });
     setShowModal(true);
   };
 
@@ -89,13 +288,17 @@ const AdvertisementManagement = () => {
     setEditingAd(ad);
     setFormData({
       image: ad.image || "",
+      mobile_image: ad.mobile_image || "",
       title: ad.title || "",
       subtitle: ad.subtitle || "",
       badge: ad.badge || "SPECIAL DEAL",
+      cta_text: ad.cta_text || "Shop Now",
       link: ad.link || "/category/sale",
       order: ad.order || 0,
       is_active: ad.is_active !== false,
       accent_color: ad.accent_color || "#780016",
+      start_date: ad.start_date || "",
+      end_date: ad.end_date || "",
     });
     setShowModal(true);
   };
@@ -106,7 +309,7 @@ const AdvertisementManagement = () => {
     setFormData(DEFAULT_AD_FORM);
   };
 
-  const handleImageUpload = async (e) => {
+  const handleImageUpload = async (e, targetField = "image") => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -117,9 +320,7 @@ const AdvertisementManagement = () => {
 
       const res = await fetch(`${API_BASE}/upload/image`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${getToken()}`,
-        },
+        headers: { Authorization: `Bearer ${getToken()}` },
         body: uploadData,
       });
 
@@ -127,7 +328,7 @@ const AdvertisementManagement = () => {
         const json = await res.json();
         const url = json.url || json.image_url || json.path;
         if (url) {
-          setFormData((prev) => ({ ...prev, image: url }));
+          setFormData(prev => ({ ...prev, [targetField]: url }));
           setSuccess("Image uploaded successfully!");
           setTimeout(() => setSuccess(null), 3000);
         }
@@ -141,7 +342,29 @@ const AdvertisementManagement = () => {
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleReorderCustomAd = async (index, direction) => {
+    const newIndex = index + direction;
+    if (newIndex < 0 || newIndex >= ads.length) return;
+    const reordered = [...ads];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(newIndex, 0, moved);
+    setAds(reordered);
+    try {
+      const res = await fetch(`${API_BASE}/advertisements/reorder`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ ordered_ids: reordered.map((a) => a.id) }),
+      });
+      if (res.ok) {
+        setSuccess("Slide order updated!");
+        setTimeout(() => setSuccess(null), 2000);
+      }
+    } catch (err) {
+      console.error("Reorder error:", err);
+    }
+  };
+
+  const handleSubmitCustomAd = async (e) => {
     e.preventDefault();
     if (!formData.image.trim()) {
       alert("Please provide an image for the advertisement.");
@@ -154,7 +377,6 @@ const AdvertisementManagement = () => {
 
     setSubmitting(true);
     setError(null);
-
     try {
       const url = editingAd
         ? `${API_BASE}/advertisements/${editingAd.id}`
@@ -168,11 +390,7 @@ const AdvertisementManagement = () => {
       });
 
       if (res.ok) {
-        setSuccess(
-          editingAd
-            ? "Advertisement updated successfully!"
-            : "Advertisement created successfully!"
-        );
+        setSuccess(editingAd ? "Advertisement updated!" : "Advertisement created!");
         setTimeout(() => setSuccess(null), 3000);
         closeModal();
         fetchAds();
@@ -187,65 +405,97 @@ const AdvertisementManagement = () => {
     }
   };
 
-  const handleDelete = async (adId) => {
-    if (!window.confirm("Are you sure you want to delete this advertisement?")) {
-      return;
-    }
-
+  const handleDeleteCustomAd = async (adId) => {
+    if (!window.confirm("Are you sure you want to delete this advertisement?")) return;
     try {
       const res = await fetch(`${API_BASE}/advertisements/${adId}`, {
         method: "DELETE",
         headers: authHeaders(),
       });
-
       if (res.ok) {
         setSuccess("Advertisement deleted.");
         setTimeout(() => setSuccess(null), 3000);
         fetchAds();
-      } else {
-        alert("Failed to delete advertisement.");
       }
     } catch (e) {
       alert("Network error deleting advertisement.");
     }
   };
 
-  const handleToggle = async (adId) => {
+  const handleToggleCustomAd = async (adId) => {
     try {
       const res = await fetch(`${API_BASE}/advertisements/${adId}/toggle`, {
         method: "PATCH",
         headers: authHeaders(),
       });
-      if (res.ok) {
-        fetchAds();
-      }
+      if (res.ok) fetchAds();
     } catch (e) {
       console.error("Toggle error:", e);
     }
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 text-left">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-200">
         <div>
           <h1 className="text-xl sm:text-2xl font-serif font-bold text-stone-900 tracking-wide flex items-center gap-2">
             <span>Advertisement Management</span>
             <span className="text-xs bg-[#780016]/10 text-[#780016] px-2.5 py-0.5 rounded-full font-sans font-bold">
-              Homepage Strip
+              Dynamic Slider & Promotions
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-stone-500 mt-1">
-            Create, edit, reorder, and publish promotional cards for the continuous advertisement strip below the hero banner.
+            Configure the dynamic homepage advertisement slider, choose eligible catalog products, or publish custom promotional cards.
           </p>
         </div>
 
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowPreviewModal(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 rounded-xl font-bold text-xs uppercase tracking-wider shadow-xs transition cursor-pointer"
+          >
+            <Eye className="w-4 h-4 text-[#780016]" />
+            <span>Live Preview</span>
+          </button>
+
+          {activeTab === "custom_cards" && (
+            <button
+              onClick={openCreateModal}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Custom Card</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tabs Bar */}
+      <div className="flex items-center gap-3 border-b border-stone-200 pb-2">
         <button
-          onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition cursor-pointer"
+          onClick={() => setActiveTab("campaign")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === "campaign"
+              ? "bg-[#780016] text-white shadow-sm"
+              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+          }`}
         >
-          <Plus className="w-4 h-4" />
-          <span>Add Advertisement</span>
+          <Sliders className="w-4 h-4" />
+          Dynamic Product Slider Campaign
+        </button>
+
+        <button
+          onClick={() => setActiveTab("custom_cards")}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            activeTab === "custom_cards"
+              ? "bg-[#780016] text-white shadow-sm"
+              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          Custom Graphic Cards ({ads.length})
         </button>
       </div>
 
@@ -256,367 +506,927 @@ const AdvertisementManagement = () => {
           <span>{success}</span>
         </div>
       )}
-      {error && (
-        <div className="p-3.5 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-2 animate-fadeIn">
-          <X className="w-4 h-4 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
 
-      {/* Content List */}
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
-        </div>
-      ) : ads.length === 0 ? (
-        <div className="text-center py-16 bg-white border border-dashed border-stone-300 rounded-2xl p-8 space-y-3">
-          <p className="text-stone-600 font-medium text-sm">
-            No custom advertisements configured yet.
-          </p>
-          <p className="text-xs text-stone-400 max-w-md mx-auto">
-            The homepage advertisement strip is currently showing standard curated fallbacks. Click "Add Advertisement" to publish custom promotions.
-          </p>
-          <button
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold shadow hover:bg-[#8B0000] transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Create First Ad</span>
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {ads.map((ad) => {
-            const previewImg = resolveImageUrl(ad.image, DEFAULT_HERO_FALLBACK);
-            return (
-              <div
-                key={ad.id}
-                className={`bg-white rounded-2xl border transition shadow-xs overflow-hidden flex flex-col justify-between ${
-                  ad.is_active ? "border-stone-200" : "border-stone-200 opacity-60 bg-stone-50"
-                }`}
-              >
-                {/* Visual Card Preview */}
-                <div className="p-3">
-                  <div className="relative w-full h-[140px] rounded-xl overflow-hidden bg-stone-900 border border-stone-200/80 shadow-inner group">
-                    <img
-                      src={previewImg}
-                      alt={ad.title}
-                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = DEFAULT_HERO_FALLBACK;
-                      }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/25 z-10 pointer-events-none" />
-
-                    <div className="absolute inset-0 z-20 p-3 flex flex-col justify-between pointer-events-none">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider text-white bg-[#780016] border border-white/20">
-                          {ad.badge || "SPECIAL"}
-                        </span>
-                        <span className="text-[10px] text-white/90 flex items-center gap-1">
-                          Explore <ArrowRight className="w-3 h-3" />
-                        </span>
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-white tracking-wide line-clamp-1 font-serif">
-                          {ad.title}
-                        </h4>
-                        {ad.subtitle && (
-                          <p className="text-[10px] text-stone-200 line-clamp-1 mt-0.5">
-                            {ad.subtitle}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Details & Actions */}
-                <div className="p-4 border-t border-stone-100 space-y-3">
-                  <div className="space-y-1 text-xs">
-                    <div className="flex items-center justify-between text-stone-600">
-                      <span className="font-semibold text-stone-700">Display Order:</span>
-                      <span className="font-mono bg-stone-100 px-2 py-0.5 rounded">
-                        #{ad.order}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-stone-600 truncate">
-                      <span className="font-semibold text-stone-700">Target Link:</span>
-                      <span className="text-stone-500 font-mono truncate max-w-[160px]">
-                        {ad.link || "/category/sale"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Button bar */}
-                  <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(ad.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
-                        ad.is_active
-                          ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                          : "bg-stone-200 text-stone-600 hover:bg-stone-300"
-                      }`}
-                    >
-                      {ad.is_active ? (
-                        <>
-                          <Eye className="w-3.5 h-3.5" />
-                          <span>Active</span>
-                        </>
-                      ) : (
-                        <>
-                          <EyeOff className="w-3.5 h-3.5" />
-                          <span>Inactive</span>
-                        </>
-                      )}
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(ad)}
-                        className="p-1.5 text-stone-600 hover:text-[#780016] hover:bg-stone-100 rounded-lg transition cursor-pointer"
-                        title="Edit advertisement"
-                      >
-                        <Edit className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(ad.id)}
-                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                        title="Delete advertisement"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Create / Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-6 space-y-5 shadow-2xl border border-stone-200 animate-fadeIn max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
-              <h3 className="text-base font-serif font-bold text-[#780016] uppercase tracking-wide">
-                {editingAd ? "Edit Advertisement" : "Create New Advertisement"}
-              </h3>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="text-stone-400 hover:text-stone-700 p-1 rounded-full hover:bg-stone-100 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* ── TAB 1: DYNAMIC PRODUCT SLIDER CAMPAIGN ── */}
+      {activeTab === "campaign" && (
+        <div className="space-y-6">
+          {campaignLoading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
             </div>
+          ) : (
+            <form onSubmit={handleSaveCampaign} className="space-y-6">
+              {/* Campaign Master Card */}
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-100">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-[#8B0000] flex items-center justify-center font-bold">
+                      <Sparkles className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-stone-900">Campaign Overview & Visibility</h3>
+                      <p className="text-xs text-stone-500">Controls whether the continuous dynamic slider is active on the homepage.</p>
+                    </div>
+                  </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-              {/* Image Upload / Input */}
-              <div className="space-y-2">
-                <label className="block font-bold text-stone-700">
-                  Poster Image *
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. /uploads/... or https://..."
-                    value={formData.image}
-                    onChange={(e) =>
-                      setFormData({ ...formData, image: e.target.value })
-                    }
-                    className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleImageUpload}
-                    accept="image/*"
-                    className="hidden"
-                  />
+                  <label className="flex items-center gap-2.5 cursor-pointer">
+                    <span className="text-xs font-bold text-stone-700">Slider Status:</span>
+                    <input
+                      type="checkbox"
+                      checked={campaign.is_enabled}
+                      onChange={(e) => setCampaign({ ...campaign, is_enabled: e.target.checked })}
+                      className="w-5 h-5 accent-[#780016] rounded cursor-pointer"
+                    />
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${campaign.is_enabled ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"}`}>
+                      {campaign.is_enabled ? "Active" : "Disabled"}
+                    </span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Campaign Title</label>
+                    <input
+                      type="text"
+                      value={campaign.campaign_title}
+                      onChange={(e) => setCampaign({ ...campaign, campaign_title: e.target.value })}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium focus:outline-none focus:border-[#780016]"
+                      placeholder="e.g. Trending Festive Collection"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Product Inclusion Policy</label>
+                    <select
+                      value={campaign.mode || "selected"}
+                      onChange={(e) => setCampaign({ ...campaign, mode: e.target.value })}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium focus:outline-none focus:border-[#780016]"
+                    >
+                      <option value="selected">Strict Admin Selection ({campaign.selected_product_ids.length} Active)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Auto-Slide Interval (ms)</label>
+                    <input
+                      type="number"
+                      step="500"
+                      min="1500"
+                      max="10000"
+                      disabled={campaign.display_mode === "fixed"}
+                      value={campaign.auto_slide_speed}
+                      onChange={(e) => setCampaign({ ...campaign, auto_slide_speed: parseInt(e.target.value) || 3500 })}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium focus:outline-none focus:border-[#780016] disabled:opacity-40"
+                    />
+                  </div>
+                </div>
+
+                {/* Display Mode Selection: Slider Mode vs Fixed / Permanent Mode */}
+                <div className="p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-stone-800 uppercase tracking-wide flex items-center gap-1.5">
+                        <Sliders className="w-4 h-4 text-[#780016]" />
+                        Advertisement Display Mode
+                      </span>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Choose whether to automatically rotate advertisements in a smooth carousel or display a single permanent pinned banner.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center bg-white p-1 rounded-xl border border-stone-200 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCampaign({ ...campaign, display_mode: "slider" })}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          campaign.display_mode !== "fixed"
+                            ? "bg-[#780016] text-white shadow-xs"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        Slider Mode
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCampaign({ ...campaign, display_mode: "fixed" })}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          campaign.display_mode === "fixed"
+                            ? "bg-[#780016] text-white shadow-xs"
+                            : "text-stone-600 hover:text-stone-900"
+                        }`}
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Fixed Mode
+                      </button>
+                    </div>
+                  </div>
+
+                  {campaign.display_mode === "fixed" ? (
+                    <div className="pt-2 border-t border-stone-200">
+                      <label className="block font-bold text-stone-700 text-xs mb-1">
+                        Select Permanent Pinned Advertisement / Product *
+                      </label>
+                      <select
+                        value={campaign.fixed_ad_id || ""}
+                        onChange={(e) => setCampaign({ ...campaign, fixed_ad_id: e.target.value })}
+                        className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 text-stone-900 text-xs font-medium focus:outline-none focus:border-[#780016]"
+                      >
+                        <option value="">— Auto (First Active Product) —</option>
+                        <optgroup label="Catalog Products">
+                          {catalogProducts.map((p) => (
+                            <option key={p.id || p._id} value={p.id || p._id}>
+                              [Product] {p.name} — ₹{p.price} ({p.category || "Ethnic"})
+                            </option>
+                          ))}
+                        </optgroup>
+                        {ads.length > 0 && (
+                          <optgroup label="Custom Graphic Ads">
+                            {ads.map((ad) => (
+                              <option key={ad.id} value={ad.id}>
+                                [Custom Ad] {ad.title} ({ad.badge || "SPECIAL"})
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </select>
+                      <p className="text-[11px] text-stone-400 mt-1">
+                        In Fixed Mode, this single advertisement will remain permanently showcased on the homepage without auto-rotation.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 pt-1 text-[11px] text-stone-500">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>Slider Mode rotates active advertisements automatically, pauses on mouse hover, and includes manual arrow controls.</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Filter Criteria */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 text-xs">
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Category Filter</label>
+                    <select
+                      value={campaign.category_filter}
+                      onChange={(e) => setCampaign({ ...campaign, category_filter: e.target.value })}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                    >
+                      <option value="all">All Categories</option>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Deal / Offer Filter</label>
+                    <select
+                      value={campaign.deal_type_filter}
+                      onChange={(e) => setCampaign({ ...campaign, deal_type_filter: e.target.value })}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                    >
+                      <option value="all">All Offers & Standard</option>
+                      <option value="bogo">Buy 1 Get 1 Free (BOGO) Only</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Price Range (₹ Min / Max)</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        placeholder="Min ₹"
+                        value={campaign.min_price}
+                        onChange={(e) => setCampaign({ ...campaign, min_price: e.target.value })}
+                        className="w-1/2 bg-stone-50 border border-stone-300 rounded-xl px-2 py-2 text-stone-900 text-xs"
+                      />
+                      <span className="text-stone-400">-</span>
+                      <input
+                        type="number"
+                        placeholder="Max ₹"
+                        value={campaign.max_price}
+                        onChange={(e) => setCampaign({ ...campaign, max_price: e.target.value })}
+                        className="w-1/2 bg-stone-50 border border-stone-300 rounded-xl px-2 py-2 text-stone-900 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Stock Availability</label>
+                    <label className="flex items-center gap-2 mt-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={campaign.only_in_stock}
+                        onChange={(e) => setCampaign({ ...campaign, only_in_stock: e.target.checked })}
+                        className="w-4 h-4 accent-[#780016] rounded"
+                      />
+                      <span className="text-stone-700 font-medium">Only Show In-Stock Items</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end pt-3 border-t border-stone-100">
                   <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingImage}
-                    className="px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+                    type="submit"
+                    disabled={campaignSaving}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md transition cursor-pointer disabled:opacity-50"
                   >
-                    {uploadingImage ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Upload className="w-4 h-4" />
-                    )}
-                    <span>Upload</span>
+                    {campaignSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    Save Campaign Configuration
                   </button>
                 </div>
               </div>
 
-              {/* Title & Subtitle */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Ad Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Grand Festive Celebration"
-                    value={formData.title}
-                    onChange={(e) =>
-                      setFormData({ ...formData, title: e.target.value })
-                    }
-                    className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Subtitle (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Up to 40% Off on Pure Silk"
-                    value={formData.subtitle}
-                    onChange={(e) =>
-                      setFormData({ ...formData, subtitle: e.target.value })
-                    }
-                    className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
-                </div>
-              </div>
+              {/* Product Picker & Selection Table */}
+              <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-100">
+                  <div>
+                    <h3 className="text-base font-bold text-stone-900 flex items-center gap-2">
+                      <Package className="w-4 h-4 text-[#780016]" />
+                      Eligible Catalog Products ({filteredCatalog.length} Matching)
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      {campaign.mode === "all_eligible"
+                        ? "Currently in 'All Eligible' mode: all active matching products appear automatically."
+                        : `Custom Selection active: ${campaign.selected_product_ids.length} products manually pinned.`}
+                    </p>
+                  </div>
 
-              {/* Badge & Link */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Badge Text
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. FESTIVE DEAL, POPULAR"
-                    value={formData.badge}
-                    onChange={(e) =>
-                      setFormData({ ...formData, badge: e.target.value })
-                    }
-                    className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllFiltered}
+                      className="px-3 py-1.5 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <CheckSquare className="w-3.5 h-3.5" />
+                      Select All Filtered
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearSelection}
+                      className="px-3 py-1.5 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <Square className="w-3.5 h-3.5" />
+                      Clear Selection
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Destination URL / Link
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. /category/sale or /new-arrivals"
-                    value={formData.link}
-                    onChange={(e) =>
-                      setFormData({ ...formData, link: e.target.value })
-                    }
-                    className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
-                </div>
-              </div>
 
-              {/* Order & Active Status */}
-              <div className="grid grid-cols-2 gap-3 items-center">
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">
-                    Display Order
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.order}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        order: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-stone-800 outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <div className="pt-5">
-                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                {/* Filter Toolbar */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
-                      type="checkbox"
-                      checked={formData.is_active}
-                      onChange={(e) =>
-                        setFormData({ ...formData, is_active: e.target.checked })
-                      }
-                      className="w-4 h-4 rounded text-[#780016] accent-[#780016]"
+                      type="text"
+                      placeholder="Search product name..."
+                      value={productSearch}
+                      onChange={(e) => setProductSearch(e.target.value)}
+                      className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-9 pr-3 py-2 text-stone-900 font-medium"
                     />
-                    <span className="font-bold text-stone-700">
-                      Active on Homepage
-                    </span>
-                  </label>
+                  </div>
+
+                  <select
+                    value={productCategoryFilter}
+                    onChange={(e) => setProductCategoryFilter(e.target.value)}
+                    className="bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                  >
+                    <option value="all">Category: All</option>
+                    {categories.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={productDealFilter}
+                    onChange={(e) => setProductDealFilter(e.target.value)}
+                    className="bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                  >
+                    <option value="all">Offer: All Types</option>
+                    <option value="bogo">Buy 1 Get 1 Free (BOGO)</option>
+                  </select>
+                </div>
+
+                {/* Products Table */}
+                <div className="overflow-x-auto border border-stone-200 rounded-xl">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-stone-50 text-stone-700 font-bold border-b border-stone-200">
+                      <tr>
+                        <th className="py-2.5 px-4 w-12 text-center">Pin</th>
+                        <th className="py-2.5 px-4">Product Details</th>
+                        <th className="py-2.5 px-4">Category</th>
+                        <th className="py-2.5 px-4">Price</th>
+                        <th className="py-2.5 px-4">Deal Tag</th>
+                        <th className="py-2.5 px-4">Stock Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100 text-stone-800">
+                      {filteredCatalog.map((prod) => {
+                        const pid = String(prod.id || prod._id);
+                        const isSelected = campaign.selected_product_ids.includes(pid);
+                        const img = prod.images?.[0] || prod.image || "/placeholder.png";
+                        const inStock = (prod.stock || 0) > 0 || (prod.sizes && prod.sizes.length > 0);
+
+                        return (
+                          <tr
+                            key={pid}
+                            className={`hover:bg-stone-50 transition cursor-pointer ${isSelected ? "bg-amber-50/50" : ""}`}
+                            onClick={() => handleToggleProductSelection(pid)}
+                          >
+                            <td className="py-3 px-4 text-center">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => {}} // handled by row onClick
+                                className="w-4 h-4 accent-[#780016] rounded cursor-pointer"
+                              />
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-3">
+                                <img
+                                  src={resolveImageUrl(img, "")}
+                                  alt={prod.name}
+                                  className="w-10 h-10 object-cover rounded-lg border border-stone-200"
+                                />
+                                <div>
+                                  <div className="font-bold text-stone-900 line-clamp-1">{prod.name}</div>
+                                  <div className="text-[10px] text-stone-400 font-mono">ID: {pid.slice(-8)}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-stone-600 font-medium">
+                              {prod.category || "Ethnic"}
+                            </td>
+                            <td className="py-3 px-4 font-mono font-bold text-stone-900">
+                              ₹{Number(prod.price || 0).toLocaleString("en-IN")}
+                              {prod.original_price && prod.original_price > prod.price && (
+                                <span className="ml-1.5 text-[10px] text-stone-400 line-through">
+                                  ₹{Number(prod.original_price).toLocaleString("en-IN")}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              {prod.deal_type === "bogo" ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                                  BOGO FREE
+                                </span>
+                              ) : (
+                                <span className="text-stone-400 text-[11px]">—</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              {inStock ? (
+                                <span className="text-emerald-700 font-bold flex items-center gap-1">
+                                  In Stock
+                                </span>
+                              ) : (
+                                <span className="text-red-600 font-bold">Out of Stock</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            </form>
+          )}
+        </div>
+      )}
 
-              {/* Live Preview */}
-              <div className="pt-2">
-                <label className="block font-bold text-stone-600 uppercase text-[10px] tracking-wider mb-2">
-                  Live Strip Card Preview
-                </label>
-                <div className="relative w-full h-[140px] rounded-2xl overflow-hidden bg-stone-900 border border-stone-300 shadow-md">
-                  <img
-                    src={resolveImageUrl(formData.image, DEFAULT_HERO_FALLBACK)}
-                    alt="Preview"
-                    className="w-full h-full object-cover object-center"
-                    onError={(e) => {
-                      e.target.onerror = null;
-                      e.target.src = DEFAULT_HERO_FALLBACK;
-                    }}
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/25 z-10 pointer-events-none" />
-                  <div className="absolute inset-0 z-20 p-3.5 flex flex-col justify-between pointer-events-none">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider text-white bg-[#780016] border border-white/20">
-                        {formData.badge || "PROMOTION"}
+      {/* ── TAB 2: CUSTOM GRAPHIC CARDS ── */}
+      {activeTab === "custom_cards" && (
+        <div className="space-y-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
+            </div>
+          ) : ads.length === 0 ? (
+            <div className="text-center py-16 bg-white border border-dashed border-stone-300 rounded-2xl p-8 space-y-3">
+              <p className="text-stone-600 font-medium text-sm">
+                No custom advertisement banners created yet.
+              </p>
+              <p className="text-xs text-stone-400 max-w-md mx-auto">
+                The homepage dynamic slider is currently showcasing live products from the catalog. You can also create dedicated promotional cards here.
+              </p>
+              <button
+                onClick={openCreateModal}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold"
+              >
+                <Plus className="w-4 h-4" /> Add Custom Card
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {ads.map((ad, idx) => (
+                <div
+                  key={ad.id}
+                  className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+                >
+                  <div className="relative h-40 bg-stone-900">
+                    {ad.image ? (
+                      <img
+                        src={resolveImageUrl(ad.image, "", ad.updated_at)}
+                        alt={ad.title}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-xs text-stone-400">
+                        No image
+                      </div>
+                    )}
+                    <div className="absolute top-2 left-2 flex items-center gap-1">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#780016] text-white">
+                        {ad.badge || "SPECIAL"}
                       </span>
-                      <span className="text-[10px] text-white/90 flex items-center gap-1">
-                        Explore <ArrowRight className="w-3 h-3" />
-                      </span>
+                      {ad.mobile_image && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/70 text-white">
+                          Mobile Ready
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-white tracking-wide line-clamp-1 font-serif">
-                        {formData.title || "Your Advertisement Title"}
-                      </h4>
-                      <p className="text-[10px] text-stone-200 line-clamp-1 mt-0.5">
-                        {formData.subtitle || "Optional descriptive subtitle"}
-                      </p>
+                  </div>
+
+                  <div className="p-4 space-y-2">
+                    <h4 className="font-serif font-bold text-stone-900 text-sm">{ad.title}</h4>
+                    {ad.subtitle && <p className="text-xs text-stone-500 line-clamp-2">{ad.subtitle}</p>}
+                    <div className="text-[11px] text-stone-400 font-mono">Link: {ad.link}</div>
+                    {(ad.start_date || ad.end_date) && (
+                      <div className="text-[10px] text-amber-700 font-medium">
+                        Schedule: {ad.start_date || "Now"} → {ad.end_date || "Always"}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                      <button
+                        onClick={() => handleToggleCustomAd(ad.id)}
+                        className={`text-xs font-bold px-2.5 py-1 rounded-lg ${
+                          ad.is_active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"
+                        }`}
+                      >
+                        {ad.is_active ? "Active" : "Inactive"}
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => handleReorderCustomAd(idx, -1)}
+                          disabled={idx === 0}
+                          title="Move Earlier"
+                          className="p-1.5 rounded-lg border border-stone-200 hover:border-stone-400 text-stone-600 disabled:opacity-30"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleReorderCustomAd(idx, 1)}
+                          disabled={idx === ads.length - 1}
+                          title="Move Later"
+                          className="p-1.5 rounded-lg border border-stone-200 hover:border-stone-400 text-stone-600 disabled:opacity-30"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => openEditModal(ad)}
+                          className="p-1.5 rounded-lg border border-stone-200 hover:border-[#780016] text-stone-600 hover:text-[#780016]"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCustomAd(ad.id)}
+                          className="p-1.5 rounded-lg border border-stone-200 hover:border-red-600 text-stone-600 hover:text-red-600"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Modal for Creating / Editing Custom Card */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-100">
+              <h3 className="text-base font-bold text-stone-900">
+                {editingAd ? "Edit Custom Card" : "New Custom Card"}
+              </h3>
+              <button onClick={closeModal} className="p-1 text-stone-400 hover:text-stone-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCustomAd} className="mt-4 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Banner Image URL</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={formData.image}
+                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                    className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                    placeholder="https://... or /api/uploads/..."
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3 py-2 border border-stone-300 rounded-xl hover:bg-stone-50 font-bold"
+                  >
+                    {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, "image")}
+                    className="hidden"
+                  />
+                </div>
               </div>
 
-              {/* Submit Buttons */}
-              <div className="flex justify-end gap-2 pt-3 border-t border-stone-100">
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Mobile Banner Image URL (Optional)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={formData.mobile_image || ""}
+                    onChange={(e) => setFormData({ ...formData, mobile_image: e.target.value })}
+                    className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                    placeholder="Optional mobile-aspect image URL"
+                  />
+                  <label className="px-3 py-2 border border-stone-300 rounded-xl hover:bg-stone-50 font-bold cursor-pointer flex items-center">
+                    {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "mobile_image")}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-stone-700 mb-1">Subtitle</label>
+                <input
+                  type="text"
+                  value={formData.subtitle}
+                  onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
+                  className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Badge Text</label>
+                  <input
+                    type="text"
+                    value={formData.badge}
+                    onChange={(e) => setFormData({ ...formData, badge: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">CTA Button Text</label>
+                  <input
+                    type="text"
+                    value={formData.cta_text || "Shop Now"}
+                    onChange={(e) => setFormData({ ...formData, cta_text: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                    placeholder="Shop Now"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Target Link</label>
+                  <input
+                    type="text"
+                    value={formData.link}
+                    onChange={(e) => setFormData({ ...formData, link: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    value={formData.order ?? 0}
+                    onChange={(e) => setFormData({ ...formData, order: Number(e.target.value) || 0 })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Start Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={formData.start_date || ""}
+                    onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">End Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={formData.end_date || ""}
+                    onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-100">
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="px-4 py-2 border border-stone-200 text-stone-600 rounded-xl font-bold hover:bg-stone-50 transition cursor-pointer"
+                  className="px-4 py-2 border border-stone-300 rounded-xl text-stone-700 font-bold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shadow"
+                  className="px-5 py-2 bg-[#780016] text-white rounded-xl font-bold flex items-center gap-1.5"
                 >
-                  {submitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Save className="w-4 h-4" />
-                  )}
-                  <span>{editingAd ? "Save Changes" : "Publish Ad"}</span>
+                  {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Card
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── LIVE PREVIEW MODAL (Desktop & Mobile View) ── */}
+      {showPreviewModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 overflow-y-auto"
+          onClick={() => setShowPreviewModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-200 flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-[#780016]/10 text-[#780016] flex items-center justify-center font-bold">
+                  <Eye className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-stone-900">
+                    Storefront Live Preview
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Mode:{" "}
+                    <strong className="text-stone-800 uppercase">
+                      {campaign.display_mode === "fixed" ? "Fixed / Permanent" : "Interactive Slider"}
+                    </strong>{" "}
+                    • Campaign: {campaign.campaign_title}
+                  </p>
+                </div>
+              </div>
+
+              {/* Device Toggle: Desktop vs Mobile */}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice("desktop")}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      previewDevice === "desktop"
+                        ? "bg-white text-stone-800 shadow-xs"
+                        : "text-stone-500 hover:text-stone-800"
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    Desktop View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDevice("mobile")}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      previewDevice === "mobile"
+                        ? "bg-white text-stone-800 shadow-xs"
+                        : "text-stone-500 hover:text-stone-800"
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    Mobile View
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(false)}
+                  className="p-1.5 text-stone-400 hover:text-stone-600 rounded-lg hover:bg-stone-100 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Preview Viewport Container */}
+            <div className="flex-1 overflow-y-auto py-6 flex items-center justify-center bg-stone-100/60 rounded-xl my-4 p-4 border border-stone-200">
+              {/* Preview Content Frame */}
+              <div
+                className={`transition-all duration-300 ${
+                  previewDevice === "desktop"
+                    ? "w-full max-w-3xl"
+                    : "w-[360px] bg-white p-3 rounded-3xl border-4 border-stone-800 shadow-2xl"
+                }`}
+              >
+                {previewDevice === "mobile" && (
+                  <div className="w-20 h-1 bg-stone-800 rounded-full mx-auto mb-3" />
+                )}
+
+                {/* ── Fixed Mode Preview ── */}
+                {campaign.display_mode === "fixed" ? (
+                  <div>
+                    {(() => {
+                      const chosenItem =
+                        catalogProducts.find((p) => (p.id || p._id) === campaign.fixed_ad_id) ||
+                        ads.find((a) => a.id === campaign.fixed_ad_id) ||
+                        catalogProducts[0] ||
+                        ads[0];
+
+                      const img =
+                        (previewDevice === "mobile" ? chosenItem?.mobile_image : null) ||
+                        chosenItem?.image ||
+                        chosenItem?.images?.[0] ||
+                        "";
+                      const title =
+                        chosenItem?.title || chosenItem?.name || "Boutique Collection";
+                      const price = chosenItem?.price;
+                      const badge =
+                        chosenItem?.badge ||
+                        (chosenItem?.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "SPECIAL DEAL");
+
+                      return (
+                        <div className="relative w-full h-[150px] sm:h-[180px] rounded-2xl overflow-hidden shadow-md bg-stone-900 border border-stone-300">
+                          {img && (
+                            <img
+                              src={resolveImageUrl(img, "")}
+                              alt={title}
+                              className="absolute inset-0 w-full h-full object-cover"
+                            />
+                          )}
+                          <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
+                          <div className="absolute inset-0 p-4 flex flex-col justify-between text-white">
+                            <div className="flex items-center justify-between">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase bg-[#8B0000] border border-white/20">
+                                <Sparkles className="w-2.5 h-2.5" />
+                                {badge}
+                              </span>
+                              <span className="text-xs text-white/90 font-medium flex items-center gap-1">
+                                Shop Now <ArrowRight className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+
+                            <div>
+                              <h4 className="text-base sm:text-lg font-bold font-serif line-clamp-1">
+                                {title}
+                              </h4>
+                              {price && (
+                                <p className="text-sm font-bold text-amber-300 font-mono mt-0.5">
+                                  ₹{Number(price).toLocaleString("en-IN")}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  /* ── Slider Mode Preview ── */
+                  <div className="space-y-3">
+                    <div className="relative overflow-hidden rounded-2xl bg-stone-900 h-[150px] sm:h-[180px] shadow-md border border-stone-300">
+                      {(() => {
+                        const items =
+                          filteredCatalog.length > 0 ? filteredCatalog : catalogProducts;
+                        const curr =
+                          items[previewSlideIdx % (items.length || 1)] || {};
+                        const img =
+                          (previewDevice === "mobile" ? curr.mobile_image : null) ||
+                          curr.image ||
+                          curr.images?.[0] ||
+                          "";
+                        const title = curr.name || curr.title || "Festive Kurti Style";
+                        const price = curr.price;
+                        const badge =
+                          curr.badge || (curr.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED");
+
+                        return (
+                          <>
+                            {img && (
+                              <img
+                                src={resolveImageUrl(img, "")}
+                                alt={title}
+                                className="absolute inset-0 w-full h-full object-cover transition-all duration-500"
+                              />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/20" />
+                            <div className="absolute inset-0 p-4 flex flex-col justify-between text-white">
+                              <div className="flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase bg-[#8B0000] border border-white/20">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  {badge}
+                                </span>
+                                <span className="text-xs text-white/90 font-medium flex items-center gap-1">
+                                  Shop Now <ArrowRight className="w-3.5 h-3.5" />
+                                </span>
+                              </div>
+
+                              <div>
+                                <h4 className="text-base sm:text-lg font-bold font-serif line-clamp-1">
+                                  {title}
+                                </h4>
+                                {price && (
+                                  <p className="text-sm font-bold text-amber-300 font-mono mt-0.5">
+                                    ₹{Number(price).toLocaleString("en-IN")}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
+
+                      {/* Slider Navigation Arrows in Preview */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewSlideIdx((prev) => Math.max(0, prev - 1))
+                        }
+                        className="absolute left-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-stone-800 flex items-center justify-center shadow transition"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSlideIdx((prev) => prev + 1)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/90 hover:bg-white text-stone-800 flex items-center justify-center shadow transition"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="text-center text-[11px] text-stone-500">
+                      Slides rotating at interval of{" "}
+                      <strong>{campaign.auto_slide_speed}ms</strong>. Pauses on user mouse hover.
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between pt-3 border-t border-stone-200">
+              <span className="text-xs text-stone-500">
+                Preview matches storefront styles at{" "}
+                <code className="text-stone-700 font-mono">https://naripehnawa.com/</code>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(false)}
+                  className="px-4 py-2 border border-stone-300 rounded-xl text-stone-700 font-bold text-xs"
+                >
+                  Close Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    handleSaveCampaign(e);
+                    setShowPreviewModal(false);
+                  }}
+                  className="px-5 py-2 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm"
+                >
+                  <Save className="w-3.5 h-3.5" /> Save &amp; Apply
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

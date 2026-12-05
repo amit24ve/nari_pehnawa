@@ -2,7 +2,9 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Heart, Star, Flame, Zap, Share2 } from "lucide-react";
 import ProductShareModal from "./ProductShareModal";
-import { resolveImageUrl, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
+import SmartImage from "./SmartImage";
+import { resolveImageUrl } from "../utils/imageUrl";
+import { trackSelectItem } from "../utils/ecommerceAnalytics";
 
 // Organic Pebble fluid curve shapes inspired by Image 2
 const pebbleShapes = [
@@ -70,6 +72,7 @@ const ProductCard = ({
     };
 
     const handleCardClick = () => {
+        trackSelectItem(product, "Product Grid", index);
         if (onProductClick) {
             onProductClick(product);
         } else {
@@ -140,15 +143,13 @@ const ProductCard = ({
                     />
                 </button>
 
-                {/* Product Photo with Smooth Image Slider */}
-                <img
-                    src={resolveImageUrl(selectedColorVariantImg || allImages[currentImgIndex] || product.image, DEFAULT_FALLBACK_IMAGE)}
+                {/* Product Photo with Smooth Image Slider & Skeleton Loader */}
+                <SmartImage
+                    src={selectedColorVariantImg || allImages[currentImgIndex] || product.image}
+                    version={product.updated_at || product.id}
                     alt={product.name}
-                    onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = allImages[0] || resolveImageUrl(product.image, DEFAULT_FALLBACK_IMAGE);
-                    }}
-                    className={`w-full h-[270px] sm:h-[290px] object-cover transition-all duration-700 group-hover:scale-105 ${
+                    wrapperClassName="w-full h-[270px] sm:h-[290px]"
+                    className={`w-full h-full object-cover transition-all duration-700 group-hover:scale-105 ${
                         isHovered ? "scale-105" : ""
                     }`}
                 />

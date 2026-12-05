@@ -6,6 +6,7 @@ from app.security import get_password_hash, get_current_user, require_admin, ver
 from bson import ObjectId
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -256,7 +257,7 @@ def create_user(user: UserCreate):
         
         user_data = user.model_dump(exclude={"password"})
         user_data["password_hash"] = get_password_hash(user.password)
-        user_data["joined_date"] = datetime.now().strftime("%Y-%m-%d")
+        user_data["joined_date"] = now_utc().strftime("%Y-%m-%d")
         user_data["orders_count"] = 0
         
         result = users_collection.insert_one(user_data)
@@ -387,7 +388,7 @@ def get_users(
             elif joined:
                 user["joined_date"] = str(joined)[:10]
             else:
-                user["joined_date"] = datetime.now().strftime("%Y-%m-%d")
+                user["joined_date"] = now_utc().strftime("%Y-%m-%d")
 
             # Get order count for each user
             user_orders_query = [{"user_id": user["id"]}]

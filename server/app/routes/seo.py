@@ -9,9 +9,12 @@ authoritative MRP, and genuine discounts directly from MongoDB.
 
 import io
 import html
+import json
 import os
 import re
 import urllib.request
+import xml.sax.saxutils as saxutils
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -480,6 +483,114 @@ def get_product_page_with_meta(product_id: str, request: Request):
         except Exception as e:
             print(f"Error pre-generating Nari Pehnawa preview image: {e}")
 
+    # Build complete JSON-LD Structured Data Schema (Product, Offer, Brand, BreadcrumbList)
+    all_imgs = product.get("images") or []
+    if not all_imgs and product.get("image"):
+        all_imgs = [product.get("image")]
+    schema_image_urls = [large_image_url]
+    for m in all_imgs:
+        if m:
+            clean_m = os.path.basename(str(m).strip().split("?")[0])
+            u = f"{BASE_URL}/uploads/{clean_m}"
+            if u not in schema_image_urls:
+                schema_image_urls.append(u)
+
+    in_stock_bool = product.get("in_stock", True) is not False
+    cat_slug_clean = re.sub(r'[^a-zA-Z0-9]+', '-', category_name).strip('-').lower() or "kurtis"
+
+    jsonld_dict = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Product",
+                "@id": f"{canonical_url}#product",
+                "name": raw_name,
+                "description": desc_text[:5000],
+                "image": schema_image_urls,
+                "sku": canonical_id,
+                "productID": canonical_id,
+                "brand": {
+                    "@type": "Brand",
+                    "name": str(product.get("brand") or "Nari Pehnawa").strip()
+                },
+                "category": f"Women's Ethnic Wear > {category_name}",
+                "offers": {
+                    "@type": "Offer",
+                    "url": canonical_url,
+                    "priceCurrency": "INR",
+                    "price": float(product.get("price", 0.0) or 0.0),
+                    "itemCondition": "https://schema.org/NewCondition",
+                    "availability": "https://schema.org/InStock" if in_stock_bool else "https://schema.org/OutOfStock",
+                    "priceValidUntil": "2027-12-31",
+                    "seller": {
+                        "@type": "Organization",
+                        "name": "Nari Pehnawa"
+                    },
+                    "hasMerchantReturnPolicy": {
+                        "@type": "MerchantReturnPolicy",
+                        "applicableCountry": "IN",
+                        "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+                        "merchantReturnDays": 7,
+                        "returnMethod": "https://schema.org/ReturnByMail",
+                        "returnFees": "https://schema.org/FreeReturn"
+                    },
+                    "shippingDetails": {
+                        "@type": "OfferShippingDetails",
+                        "shippingRate": {
+                            "@type": "MonetaryAmount",
+                            "value": 0.0,
+                            "currency": "INR"
+                        },
+                        "shippingDestination": {
+                            "@type": "DefinedRegion",
+                            "addressCountry": "IN"
+                        },
+                        "deliveryTime": {
+                            "@type": "ShippingDeliveryTime",
+                            "handlingTime": {
+                                "@type": "QuantitativeValue",
+                                "minValue": 1,
+                                "maxValue": 2,
+                                "unitCode": "DAY"
+                            },
+                            "transitTime": {
+                                "@type": "QuantitativeValue",
+                                "minValue": 3,
+                                "maxValue": 7,
+                                "unitCode": "DAY"
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "@type": "BreadcrumbList",
+                "@id": f"{canonical_url}#breadcrumb",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": "Home",
+                        "item": f"{BASE_URL}/"
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": category_name,
+                        "item": f"{BASE_URL}/category/{cat_slug_clean}"
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 3,
+                        "name": raw_name,
+                        "item": canonical_url
+                    }
+                ]
+            }
+        ]
+    }
+    jsonld_script = f'<script type="application/ld+json">{json.dumps(jsonld_dict, ensure_ascii=False)}</script>'
+
     # CRAWLER / BOT OPTIMIZATION (WhatsApp, Facebook, Twitter, Telegram, etc.):
     if is_crawler_request(user_agent):
         bot_html = f"""<!DOCTYPE html>
@@ -489,6 +600,9 @@ def get_product_page_with_meta(product_id: str, request: Request):
     <title>{safe_title}</title>
     <meta name="description" content="{safe_desc}">
     <link rel="canonical" href="{canonical_url}">
+
+    <!-- Schema.org Structured Data (JSON-LD) -->
+    {jsonld_script}
 
     <!-- Schema.org Microdata -->
     <meta itemprop="name" content="{safe_product_name}">
@@ -539,6 +653,9 @@ def get_product_page_with_meta(product_id: str, request: Request):
         <meta name="description" content="{safe_desc}" />
         <link rel="canonical" href="{canonical_url}" />
 
+        <!-- Schema.org Structured Data (JSON-LD) -->
+        {jsonld_script}
+
         <!-- Open Graph / WhatsApp / Facebook Preview -->
         <meta property="og:site_name" content="Nari Pehnawa" />
         <meta property="og:type" content="website" />
@@ -567,3 +684,408 @@ def get_product_page_with_meta(product_id: str, request: Request):
         output_html = f"<head>{meta_tags}</head>\n" + output_html
 
     return HTMLResponse(content=output_html, status_code=200)
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# ── GOOGLE MERCHANT CENTER PRODUCT XML FEED & DYNAMIC SITEMAP ───────────────
+# ═════════════════════════════════════════════════════════════════════════════
+
+def detect_color_name(name: str, product: dict) -> Optional[str]:
+    if product.get("color"):
+        return str(product["color"]).strip()
+    colors = product.get("colors") or []
+    if colors and isinstance(colors, list) and len(colors) > 0 and colors[0]:
+        return str(colors[0]).strip()
+    known = [
+        "Blue", "Green", "Olive", "Black", "Pink", "Coral", "Wine",
+        "Maroon", "Cream", "Lavender", "Red", "Yellow", "White",
+        "Purple", "Peach", "Orange", "Gold", "Beige", "Teal", "Navy"
+    ]
+    name_lower = (name or "").lower()
+    for c in known:
+        if re.search(r"\b" + re.escape(c.lower()) + r"\b", name_lower):
+            return c
+    return None
+
+
+def clean_xml_text(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = re.sub(r"<[^>]+>", " ", str(text))
+    return " ".join(cleaned.split())
+
+
+def resolve_cdn_image(img_path: Optional[str]) -> str:
+    if not img_path:
+        return f"{BASE_URL}/logo_square.png"
+    fname = os.path.basename(str(img_path).strip().split("?")[0])
+    return f"{BASE_URL}/uploads/{fname}"
+
+
+def generate_google_merchant_feed(db) -> str:
+    """
+    Dynamically generates official Google Merchant Center product XML feed.
+    Strictly follows Google's Product Data Specification:
+    - Automatic inclusion of all approved & active catalog products
+    - Variant support for sizes with item_group_id
+    - Full pricing (price + sale_price when applicable)
+    - High-res HTTPS image links
+    - Standard tax, shipping, brand, and condition specifications
+    """
+    query = {
+        "is_deleted": {"$ne": True},
+        "$and": [
+            {
+                "$or": [
+                    {"seller_id": {"$exists": False}},
+                    {"seller_id": None},
+                    {"seller_id": ""},
+                    {"is_approved": True},
+                    {"approval_status": "approved"},
+                ]
+            },
+            {
+                "$or": [
+                    {"is_active": True},
+                    {"is_active": {"$exists": False}},
+                ]
+            }
+        ]
+    }
+
+    products = list(db["products"].find(query))
+
+    xml_lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+        '  <channel>',
+        '    <title>Nari Pehnawa - Official Google Merchant Product Feed</title>',
+        f'    <link>{BASE_URL}</link>',
+        '    <description>Luxury Women Ethnic Wear, Handcrafted Floral Kurtis, Dhoti Suits &amp; Sarees</description>',
+    ]
+
+    for p in products:
+        p_id = str(p["_id"])
+        raw_name = clean_xml_text(p.get("name", "Ethnic Outfit"))
+        desc = clean_xml_text(p.get("description") or raw_name)
+        brand = clean_xml_text(p.get("brand") or "Nari Pehnawa")
+        cat = clean_xml_text(p.get("category") or "Kurtis")
+        fabric = clean_xml_text(p.get("fabric") or "100% Cotton")
+        color = detect_color_name(raw_name, p)
+
+        price_val = float(p.get("price", 0.0) or 0.0)
+        orig_price_val = float(p.get("original_price", 0.0) or 0.0)
+        size_pricing = p.get("size_pricing") if isinstance(p.get("size_pricing"), dict) else {}
+        is_bogo = str(p.get("deal_type") or "").lower() == "bogo" or "bogo" in str(p.get("deal_text") or "").lower()
+        if is_bogo:
+            desc = f"{desc} | Offer: Buy 1 Get 1 Free (Add 2 BOGO items to cart to get the lower-priced item free)."
+
+        if orig_price_val > price_val:
+            regular_price = f"{orig_price_val:.2f} INR"
+            sale_price = f"{price_val:.2f} INR"
+        else:
+            regular_price = f"{price_val:.2f} INR"
+            sale_price = None
+
+        images = p.get("images", [])
+        if not images and p.get("image"):
+            images = [p.get("image")]
+        primary_img = resolve_cdn_image(images[0] if images else None)
+        add_imgs = [resolve_cdn_image(img) for img in images[1:11]]
+
+        sizes = p.get("sizes") or []
+        size_stock = p.get("size_stock") or {}
+        product_in_stock = p.get("in_stock", True) is not False
+
+        if sizes and len(sizes) > 1:
+            for sz in sizes:
+                sz_str = str(sz).strip()
+                item_id = f"{p_id}_{sz_str}"
+                title = f"{raw_name} - Size {sz_str}"
+                link = f"{BASE_URL}/product/{p_id}?size={sz_str}"
+                stock_qty = size_stock.get(sz_str, 1)
+                avail = "in_stock" if (product_in_stock and stock_qty > 0) else "out_of_stock"
+
+                sz_price = float((size_pricing.get(sz_str) or {}).get("selling_price") or price_val)
+                sz_orig = float((size_pricing.get(sz_str) or {}).get("mrp") or orig_price_val)
+                if sz_orig > sz_price:
+                    sz_reg = f"{sz_orig:.2f} INR"
+                    sz_sale = f"{sz_price:.2f} INR"
+                else:
+                    sz_reg = f"{sz_price:.2f} INR"
+                    sz_sale = None
+                ship_price = "0.00 INR" if sz_price >= 799 else "99.00 INR"
+                ship_service = "Complimentary Express Delivery" if sz_price >= 799 else "Standard Delivery"
+
+                xml_lines.append("    <item>")
+                xml_lines.append(f"      <g:id>{saxutils.escape(item_id)}</g:id>")
+                xml_lines.append(f"      <g:item_group_id>{saxutils.escape(p_id)}</g:item_group_id>")
+                xml_lines.append(f"      <g:title>{saxutils.escape(title)}</g:title>")
+                xml_lines.append(f"      <g:description>{saxutils.escape(desc[:5000])}</g:description>")
+                xml_lines.append(f"      <g:link>{saxutils.escape(link)}</g:link>")
+                xml_lines.append(f"      <g:image_link>{saxutils.escape(primary_img)}</g:image_link>")
+                for a_img in add_imgs:
+                    xml_lines.append(f"      <g:additional_image_link>{saxutils.escape(a_img)}</g:additional_image_link>")
+                xml_lines.append(f"      <g:availability>{avail}</g:availability>")
+                xml_lines.append(f"      <g:price>{sz_reg}</g:price>")
+                if sz_sale:
+                    xml_lines.append(f"      <g:sale_price>{sz_sale}</g:sale_price>")
+                xml_lines.append(f"      <g:brand>{saxutils.escape(brand)}</g:brand>")
+                xml_lines.append(f"      <g:condition>new</g:condition>")
+                xml_lines.append(f"      <g:google_product_category>1604</g:google_product_category>")
+                xml_lines.append(f"      <g:product_type>{saxutils.escape(f'Women\'s Ethnic Wear > {cat}')}</g:product_type>")
+                xml_lines.append(f"      <g:identifier_exists>no</g:identifier_exists>")
+                if is_bogo:
+                    xml_lines.append("      <g:custom_label_0>BOGO</g:custom_label_0>")
+                if color:
+                    xml_lines.append(f"      <g:color>{saxutils.escape(color)}</g:color>")
+                xml_lines.append(f"      <g:size>{saxutils.escape(sz_str)}</g:size>")
+                xml_lines.append("      <g:gender>female</g:gender>")
+                xml_lines.append("      <g:age_group>adult</g:age_group>")
+                if fabric:
+                    xml_lines.append(f"      <g:material>{saxutils.escape(fabric)}</g:material>")
+                xml_lines.append("      <g:shipping>")
+                xml_lines.append("        <g:country>IN</g:country>")
+                xml_lines.append(f"        <g:service>{ship_service}</g:service>")
+                xml_lines.append(f"        <g:price>{ship_price}</g:price>")
+                xml_lines.append("      </g:shipping>")
+                xml_lines.append("    </item>")
+        else:
+            sz_str = str(sizes[0]).strip() if sizes else None
+            item_id = p_id
+            title = raw_name
+            link = f"{BASE_URL}/product/{p_id}"
+            avail = "in_stock" if (product_in_stock and p.get("stock_quantity", 1) > 0) else "out_of_stock"
+            ship_price = "0.00 INR" if price_val >= 799 else "99.00 INR"
+            ship_service = "Complimentary Express Delivery" if price_val >= 799 else "Standard Delivery"
+
+            xml_lines.append("    <item>")
+            xml_lines.append(f"      <g:id>{saxutils.escape(item_id)}</g:id>")
+            xml_lines.append(f"      <g:title>{saxutils.escape(title)}</g:title>")
+            xml_lines.append(f"      <g:description>{saxutils.escape(desc[:5000])}</g:description>")
+            xml_lines.append(f"      <g:link>{saxutils.escape(link)}</g:link>")
+            xml_lines.append(f"      <g:image_link>{saxutils.escape(primary_img)}</g:image_link>")
+            for a_img in add_imgs:
+                xml_lines.append(f"      <g:additional_image_link>{saxutils.escape(a_img)}</g:additional_image_link>")
+            xml_lines.append(f"      <g:availability>{avail}</g:availability>")
+            xml_lines.append(f"      <g:price>{regular_price}</g:price>")
+            if sale_price:
+                xml_lines.append(f"      <g:sale_price>{sale_price}</g:sale_price>")
+            xml_lines.append(f"      <g:brand>{saxutils.escape(brand)}</g:brand>")
+            xml_lines.append(f"      <g:condition>new</g:condition>")
+            xml_lines.append(f"      <g:google_product_category>1604</g:google_product_category>")
+            xml_lines.append(f"      <g:product_type>{saxutils.escape(f'Women\'s Ethnic Wear > {cat}')}</g:product_type>")
+            xml_lines.append(f"      <g:identifier_exists>no</g:identifier_exists>")
+            if is_bogo:
+                xml_lines.append("      <g:custom_label_0>BOGO</g:custom_label_0>")
+            if color:
+                xml_lines.append(f"      <g:color>{saxutils.escape(color)}</g:color>")
+            if sz_str:
+                xml_lines.append(f"      <g:size>{saxutils.escape(sz_str)}</g:size>")
+            xml_lines.append("      <g:gender>female</g:gender>")
+            xml_lines.append("      <g:age_group>adult</g:age_group>")
+            if fabric:
+                xml_lines.append(f"      <g:material>{saxutils.escape(fabric)}</g:material>")
+            xml_lines.append("      <g:shipping>")
+            xml_lines.append("        <g:country>IN</g:country>")
+            xml_lines.append(f"        <g:service>{ship_service}</g:service>")
+            xml_lines.append(f"        <g:price>{ship_price}</g:price>")
+            xml_lines.append("      </g:shipping>")
+            xml_lines.append("    </item>")
+
+    xml_lines.append("  </channel>")
+    xml_lines.append("</rss>")
+    return "\n".join(xml_lines)
+
+
+def generate_dynamic_sitemap(db) -> str:
+    """Dynamically generates official XML sitemap with all active products and pages."""
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    query = {
+        "is_deleted": {"$ne": True},
+        "$and": [
+            {
+                "$or": [
+                    {"seller_id": {"$exists": False}},
+                    {"seller_id": None},
+                    {"seller_id": ""},
+                    {"is_approved": True},
+                    {"approval_status": "approved"},
+                ]
+            },
+            {
+                "$or": [
+                    {"is_active": True},
+                    {"is_active": {"$exists": False}},
+                ]
+            }
+        ]
+    }
+    products = list(db["products"].find(query, {"_id": 1, "updated_at": 1, "created_at": 1, "category": 1}))
+
+    static_urls = [
+        ("/", "1.0", "daily"),
+        ("/owner", "0.95", "daily"),
+        ("/support/about-us", "0.90", "weekly"),
+        ("/support/contact-us", "0.90", "monthly"),
+        ("/new-arrivals", "0.90", "daily"),
+        ("/category/sale", "0.90", "daily"),
+        ("/category/halter-neck-top", "0.95", "daily"),
+        ("/category/sleeveless-kurtis", "0.95", "daily"),
+        ("/category/black-floral-kurtis", "0.90", "daily"),
+        ("/category/full-sleeve-v-neck", "0.90", "daily"),
+        ("/category/dhoti-suit-set", "0.90", "daily"),
+        ("/category/lehenga-sets", "0.90", "daily"),
+        ("/category/co-ord-sets", "0.90", "daily"),
+        ("/support/shipping-delivery", "0.80", "monthly"),
+        ("/support/returns-exchange", "0.80", "monthly"),
+        ("/support/refund-policy", "0.80", "monthly"),
+        ("/support/privacy-policy", "0.80", "monthly"),
+        ("/support/terms-conditions", "0.80", "monthly"),
+        ("/support/faqs", "0.80", "weekly"),
+        ("/support/size-guide", "0.80", "monthly"),
+        ("/support/payment-options", "0.80", "monthly"),
+        ("/support/cancellation-policy", "0.80", "monthly"),
+        ("/track-order", "0.75", "monthly"),
+    ]
+
+    xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for path, prio, freq in static_urls:
+        xml.append("  <url>")
+        xml.append(f"    <loc>{BASE_URL}{path}</loc>")
+        xml.append(f"    <lastmod>{now_str}</lastmod>")
+        xml.append(f"    <changefreq>{freq}</changefreq>")
+        xml.append(f"    <priority>{prio}</priority>")
+        xml.append("  </url>")
+
+    for p in products:
+        p_id = str(p["_id"])
+        p_date = p.get("updated_at") or p.get("created_at")
+        date_str = p_date.strftime("%Y-%m-%d") if isinstance(p_date, datetime) else now_str
+        xml.append("  <url>")
+        xml.append(f"    <loc>{BASE_URL}/product/{p_id}</loc>")
+        xml.append(f"    <lastmod>{date_str}</lastmod>")
+        xml.append("    <changefreq>daily</changefreq>")
+        xml.append("    <priority>0.85</priority>")
+        xml.append("  </url>")
+
+    xml.append("</urlset>")
+    return "\n".join(xml)
+
+
+def generate_robots_txt() -> str:
+    return f"""User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /user/
+Disallow: /checkout
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /user/
+Disallow: /checkout
+
+User-agent: AdsBot-Google
+Allow: /
+
+User-agent: Google-InspectionTool
+Allow: /
+
+Sitemap: {BASE_URL}/sitemap.xml
+Sitemap: {BASE_URL}/google-product-feed.xml
+"""
+
+
+@router.api_route("/google-product-feed.xml", methods=["GET", "HEAD"], response_class=Response)
+@router.api_route("/feed/google-merchant.xml", methods=["GET", "HEAD"], response_class=Response)
+def get_google_product_feed(request: Request):
+    """
+    Public Dynamic Google Merchant Center Product Feed.
+    Complies with Google Merchant Center RSS 2.0 specifications.
+    Synchronized directly with MongoDB.
+    """
+    if request.method == "HEAD":
+        return Response(
+            status_code=200,
+            media_type="application/xml; charset=utf-8",
+            headers={
+                "Content-Type": "application/xml; charset=utf-8",
+                "Cache-Control": "public, max-age=300",
+                "X-Content-Type-Options": "nosniff",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+    db = get_database()
+    content = generate_google_merchant_feed(db)
+    return Response(
+        content=content,
+        media_type="application/xml; charset=utf-8",
+        headers={
+            "Content-Type": "application/xml; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+            "X-Content-Type-Options": "nosniff",
+            "Access-Control-Allow-Origin": "*",
+        },
+    )
+
+
+@router.api_route("/sitemap.xml", methods=["GET", "HEAD"], response_class=Response)
+def get_sitemap(request: Request):
+    """
+    Public Dynamic XML Sitemap for Googlebot, Bingbot, and Merchant Center.
+    """
+    if request.method == "HEAD":
+        return Response(
+            status_code=200,
+            media_type="application/xml; charset=utf-8",
+            headers={
+                "Content-Type": "application/xml; charset=utf-8",
+                "Cache-Control": "public, max-age=3600",
+                "X-Content-Type-Options": "nosniff",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+    db = get_database()
+    content = generate_dynamic_sitemap(db)
+    return Response(
+        content=content,
+        media_type="application/xml; charset=utf-8",
+        headers={
+            "Content-Type": "application/xml; charset=utf-8",
+            "Cache-Control": "public, max-age=3600",
+            "X-Content-Type-Options": "nosniff",
+            "Access-Control-Allow-Origin": "*",
+        },
+    )
+
+
+@router.api_route("/robots.txt", methods=["GET", "HEAD"], response_class=Response)
+def get_robots_txt(request: Request):
+    """
+    Public robots.txt explicitly permitting Googlebot and AdsBot-Google to crawl products.
+    """
+    if request.method == "HEAD":
+        return Response(
+            status_code=200,
+            media_type="text/plain; charset=utf-8",
+            headers={
+                "Content-Type": "text/plain; charset=utf-8",
+                "Cache-Control": "public, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    content = generate_robots_txt()
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+

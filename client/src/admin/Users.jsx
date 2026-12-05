@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { formatIndianDate, getIndianDateInputValue } from "../utils/dateTime";
 import {
     Search,
     Filter,
@@ -481,7 +482,7 @@ const Users = () => {
         const encodedUri = encodeURI(csvContent);
         const link = document.createElement("a");
         link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `users_export_${new Date().toISOString().split("T")[0]}.csv`);
+        link.setAttribute("download", `users_export_${getIndianDateInputValue()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -489,18 +490,8 @@ const Users = () => {
 
     const formatDate = (dateString) => {
         if (!dateString) return "N/A";
-        try {
-            const d = new Date(dateString);
-            if (isNaN(d.getTime())) return String(dateString);
-            return new Intl.DateTimeFormat("en-IN", {
-                timeZone: "Asia/Kolkata",
-                day: "2-digit",
-                month: "short",
-                year: "numeric"
-            }).format(d);
-        } catch {
-            return String(dateString);
-        }
+        const formatted = formatIndianDate(dateString, "");
+        return formatted || String(dateString);
     };
 
     const roleCounts = {
@@ -1468,7 +1459,7 @@ const Users = () => {
                                                                     </div>
                                                                     <div className="flex items-center gap-2">
                                                                         <span className="text-[11px] text-slate-400">
-                                                                            {inq.created_at ? new Date(inq.created_at).toLocaleDateString() : ""}
+                                                                            {formatIndianDate(inq.created_at, "")}
                                                                         </span>
                                                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                                                                             inq.status === 'resolved'
@@ -1491,7 +1482,7 @@ const Users = () => {
                                                                         <div className="flex items-center justify-between text-[11px] font-bold text-[#0891b2]">
                                                                             <span>Admin Response ({inq.replied_by || "Admin Support"}):</span>
                                                                             <span className="text-slate-500 font-normal">
-                                                                                {inq.replied_at ? new Date(inq.replied_at).toLocaleDateString() : ""}
+                                                                                {formatIndianDate(inq.replied_at, "")}
                                                                             </span>
                                                                         </div>
                                                                         <p className="text-slate-800 leading-relaxed">{inq.admin_reply}</p>

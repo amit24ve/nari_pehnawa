@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from bson import ObjectId
 import random
 import string
+from app.utils.timezone import now_utc
 
 
 class OrderRepository:
@@ -12,7 +13,7 @@ class OrderRepository:
 
     def _generate_order_number(self) -> str:
         """Generate unique order number"""
-        timestamp = datetime.now().strftime("%Y%m%d")
+        timestamp = now_utc().strftime("%Y%m%d")
         random_str = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
         return f"ORD-{timestamp}-{random_str}"
 
@@ -20,9 +21,9 @@ class OrderRepository:
         order_data["order_number"] = self._generate_order_number()
         order_data["status"] = "pending"
         order_data["payment_status"] = "pending"
-        order_data["created_at"] = datetime.now()
-        order_data["updated_at"] = datetime.now()
-        order_data["estimated_delivery"] = datetime.now() + timedelta(days=7)
+        order_data["created_at"] = now_utc()
+        order_data["updated_at"] = now_utc()
+        order_data["estimated_delivery"] = now_utc() + timedelta(days=7)
         
         result = await self.collection.insert_one(order_data)
         order_data["_id"] = str(result.inserted_id)
@@ -72,7 +73,7 @@ class OrderRepository:
         return orders
 
     async def update(self, order_id: str, order_data: dict) -> Optional[dict]:
-        order_data["updated_at"] = datetime.now()
+        order_data["updated_at"] = now_utc()
         result = await self.collection.find_one_and_update(
             {"_id": ObjectId(order_id)},
             {"$set": order_data},

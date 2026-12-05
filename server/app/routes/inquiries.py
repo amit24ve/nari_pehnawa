@@ -96,7 +96,11 @@ class NewsletterSubscribe(BaseModel):
 
 
 class InquiryStatusUpdate(BaseModel):
-    status: str = Field(..., description="Status: New, Under Review, Measurement Verification, Quotation Sent, Awaiting Customer Confirmation, Approved, In Production, Completed, Rejected")
+    status: str = Field(..., description="Status: Pending, In Progress, Resolved, New, Under Review, Completed, Rejected")
+
+
+class InquiryPriorityUpdate(BaseModel):
+    priority: str = Field(..., description="Priority: High, Medium, Low")
 
 
 class InquiryNotesUpdate(BaseModel):
@@ -291,24 +295,42 @@ async def submit_inquiry(payload: InquiryCreate):
 async def list_inquiries(
     status_filter: Optional[str] = Query(None, alias="status"),
     type_filter: Optional[str] = Query(None, alias="type"),
+    category: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
-    limit: int = Query(250, ge=1, le=500)
+    limit: int = Query(350, ge=1, le=1000)
 ):
     """Admin API to list customer and customization inquiries"""
     try:
         db = get_database()
         query = {}
         if status_filter and status_filter.strip() and status_filter.lower() != "all":
-            query["status"] = status_filter.strip()
-        if type_filter and type_filter.strip() and type_filter.lower() != "all":
+            sf = status_filter.strip().lower()
+            if sf == "pending":
+                query["status"] = {"$in": ["Pending", "New", "Under Review", "pending", "new"]}
+            elif sf in ["in_progress", "in progress"]:
+                query["status"] = {"$in": ["In Progress", "in progress", "Contacted", "Measurement Verification", "Quotation Sent", "In Production"]}
+            elif sf in ["resolved", "completed"]:
+                query["status"] = {"$in": ["Resolved", "resolved", "Solved", "Completed", "Approved"]}
+            else:
+                query["status"] = status_filter.strip()
+
+        if category and category.strip() and category.lower() != "all":
+            c_val = category.strip()
+            query["$or"] = [
+                {"category": {"$regex": c_val, "$options": "i"}},
+                {"inquiry_type": {"$regex": c_val, "$options": "i"}},
+                {"subject": {"$regex": c_val, "$options": "i"}}
+            ]
+        elif type_filter and type_filter.strip() and type_filter.lower() != "all":
             tf = type_filter.strip().lower()
             if tf in ["seller", "reseller"]:
                 query["inquiry_type"] = {"$in": ["seller", "reseller"]}
             else:
                 query["inquiry_type"] = tf
+
         if search and search.strip():
             s = search.strip()
-            query["$or"] = [
+            search_clause = [
                 {"id": {"$regex": s, "$options": "i"}},
                 {"name": {"$regex": s, "$options": "i"}},
                 {"phone": {"$regex": s, "$options": "i"}},
@@ -318,6 +340,10 @@ async def list_inquiries(
                 {"product_name": {"$regex": s, "$options": "i"}},
                 {"delivery_address": {"$regex": s, "$options": "i"}}
             ]
+            if "$or" in query:
+                query = {"$and": [{"$or": query.pop("$or")}, {"$or": search_clause}]}
+            else:
+                query["$or"] = search_clause
         
         cursor = db.customer_inquiries.find(query).sort("created_at", -1).limit(limit)
         inquiries = []
@@ -361,6 +387,33 @@ async def update_inquiry_status(inquiry_id: str, payload: InquiryStatusUpdate):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to update status: {str(e)}")
+
+
+@router.patch("/{inquiry_id}/priority")
+async def update_inquiry_priority(inquiry_id: str, payload: InquiryPriorityUpdate):
+    """Admin API to update inquiry priority level (High, Medium, Low)"""
+    try:
+        db = get_database()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        clean_priority = payload.priority.strip().capitalize()
+        if clean_priority not in ["High", "Medium", "Low"]:
+            clean_priority = "Medium"
+        result = db.customer_inquiries.update_one(
+            {"id": inquiry_id},
+            {
+                "$set": {
+                    "priority": clean_priority,
+                    "updated_at": now_iso
+                }
+            }
+        )
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="Inquiry not found")
+        return {"success": True, "message": f"Inquiry priority updated to {clean_priority}"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to update priority: {str(e)}")
 
 
 @router.patch("/{inquiry_id}/notes")

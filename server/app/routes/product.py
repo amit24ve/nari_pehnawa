@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query, Depends, BackgroundTasks, Request
 from typing import List, Optional
 from pydantic import BaseModel
@@ -9,6 +10,65 @@ from bson import ObjectId
 from app.utils.cache import cache_response, clear_api_cache
 
 router = APIRouter(prefix="/products", tags=["Products"])
+
+
+def _parse_iso_datetime(value: Optional[str]) -> Optional[datetime]:
+    if not value or not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    try:
+        if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+            raw = f"{raw}T23:59:59+00:00"
+        elif raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _auto_expire_product_deals(db) -> int:
+    """Automatically deactivate BOGO deals whose bogo_end_date has passed."""
+    try:
+        now_dt = datetime.now(timezone.utc)
+        now_iso = now_dt.isoformat()
+        expired_ids = []
+        cursor = db["products"].find(
+            {"deal_type": "bogo", "bogo_end_date": {"$nin": [None, ""]}},
+            {"_id": 1, "bogo_end_date": 1}
+        )
+        for doc in cursor:
+            end_dt = _parse_iso_datetime(doc.get("bogo_end_date"))
+            if end_dt and now_dt > end_dt:
+                expired_ids.append(doc["_id"])
+        if expired_ids:
+            db["products"].update_many(
+                {"_id": {"$in": expired_ids}},
+                {
+                    "$set": {
+                        "deal_type": None,
+                        "deal_text": None,
+                        "sale_title": None,
+                        "mega_sale_price": None,
+                        "buy_qty": None,
+                        "get_free_qty": None,
+                        "offer_description": None,
+                        "bogo_start_date": None,
+                        "bogo_end_date": None,
+                        "offer_visibility": False,
+                        "updated_at": now_iso,
+                    }
+                }
+            )
+            clear_api_cache()
+        return len(expired_ids)
+    except Exception as e:
+        print(f"[BOGO AutoExpire] Note: {e}")
+        return 0
 
 
 def send_new_product_newsletter(product_id: str, product_name: str, product_price: float, product_image: str):
@@ -162,6 +222,7 @@ def get_products(
     category: Optional[str] = None,
     department: Optional[str] = None,
     sub_category: Optional[str] = None,
+    deal_type: Optional[str] = None,
     on_sale: Optional[bool] = None,
     is_new: Optional[bool] = None,
     min_price: Optional[float] = None,
@@ -172,6 +233,7 @@ def get_products(
 ):
     """Get all products with filters and pagination"""
     db = get_database()
+    _auto_expire_product_deals(db)
     products_collection = db["products"]
 
     try:
@@ -179,25 +241,60 @@ def get_products(
 
         if category:
             cat_clean = category.strip()
-            categories_col = db["categories"]
-            matched_cat = categories_col.find_one({
+            cat_lower = cat_clean.lower()
+
+            # Dedicated BOGO promotional campaign category handling
+            if cat_lower in ["bogo", "bogo-sale", "bogo-deals", "buy-1-get-1-free", "buy-one-get-one-free"]:
+                bogo_cond = {
+                    "$or": [
+                        {"deal_type": "bogo"},
+                        {"deal_text": {"$regex": "bogo", "$options": "i"}},
+                        {"tags": {"$regex": "bogo", "$options": "i"}}
+                    ]
+                }
+                if "$and" in query:
+                    query["$and"].append(bogo_cond)
+                elif "$or" in query:
+                    existing_or = query.pop("$or")
+                    query["$and"] = [{"$or": existing_or}, bogo_cond]
+                else:
+                    query.update(bogo_cond)
+            else:
+                categories_col = db["categories"]
+                matched_cat = categories_col.find_one({
+                    "$or": [
+                        {"name": {"$regex": f"^{re.escape(cat_clean)}$", "$options": "i"}},
+                        {"link": {"$regex": f"{re.escape(cat_clean)}", "$options": "i"}},
+                        {"name": {"$regex": re.escape(cat_clean), "$options": "i"}}
+                    ]
+                })
+
+                terms = [re.escape(cat_clean)]
+                if matched_cat and matched_cat.get("name"):
+                    terms.append(re.escape(matched_cat["name"]))
+
+                words = [re.escape(w) for w in re.split(r'[\s\-_(),]+', cat_clean) if w]
+                if words:
+                    terms.append(r".*?".join(words))
+
+                combined_pattern = "|".join(f"(?:{t})" for t in set(terms))
+                query["category"] = {"$regex": combined_pattern, "$options": "i"}
+
+        if deal_type:
+            deal_clean = deal_type.strip().lower()
+            deal_cond = {
                 "$or": [
-                    {"name": {"$regex": f"^{re.escape(cat_clean)}$", "$options": "i"}},
-                    {"link": {"$regex": f"{re.escape(cat_clean)}", "$options": "i"}},
-                    {"name": {"$regex": re.escape(cat_clean), "$options": "i"}}
+                    {"deal_type": deal_clean},
+                    {"deal_text": {"$regex": re.escape(deal_clean), "$options": "i"}}
                 ]
-            })
-
-            terms = [re.escape(cat_clean)]
-            if matched_cat and matched_cat.get("name"):
-                terms.append(re.escape(matched_cat["name"]))
-
-            words = [re.escape(w) for w in re.split(r'[\s\-_(),]+', cat_clean) if w]
-            if words:
-                terms.append(r".*?".join(words))
-
-            combined_pattern = "|".join(f"(?:{t})" for t in set(terms))
-            query["category"] = {"$regex": combined_pattern, "$options": "i"}
+            }
+            if "$and" in query:
+                query["$and"].append(deal_cond)
+            elif "$or" in query:
+                existing_or = query.pop("$or")
+                query["$and"] = [{"$or": existing_or}, deal_cond]
+            else:
+                query.update(deal_cond)
 
         if sub_category:
             sub_clean = sub_category.strip()
@@ -503,6 +600,101 @@ def update_product_wishlist_count(product_id: str, action: str = Query("add")):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class BogoToggleRequest(BaseModel):
+    action: str  # "activate" or "deactivate"
+    product_ids: List[str]
+    deal_title: Optional[str] = "BOGO"
+    offer_description: Optional[str] = None
+    buy_qty: Optional[int] = 1
+    get_free_qty: Optional[int] = 1
+    mega_sale_price: Optional[float] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    offer_visibility: Optional[bool] = True
+
+
+@router.post("/deals/bogo/toggle")
+def toggle_bogo_deal(payload: BogoToggleRequest, current_user: dict = Depends(require_admin)):
+    """Activate or deactivate a BOGO deal on one or more products (Admin only)."""
+    db = get_database()
+    products_collection = db["products"]
+    action = (payload.action or "").strip().lower()
+    if action not in ("activate", "deactivate"):
+        raise HTTPException(status_code=400, detail="action must be 'activate' or 'deactivate'")
+
+    raw_ids = [str(pid).strip() for pid in (payload.product_ids or []) if str(pid).strip()]
+    if not raw_ids:
+        raise HTTPException(status_code=400, detail="At least one product_id is required")
+
+    id_candidates = []
+    for pid in raw_ids:
+        id_candidates.append(pid)
+        if ObjectId.is_valid(pid):
+            id_candidates.append(ObjectId(pid))
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    if action == "deactivate":
+        res = products_collection.update_many(
+            {"_id": {"$in": id_candidates}},
+            {
+                "$set": {
+                    "deal_type": None,
+                    "deal_text": None,
+                    "sale_title": None,
+                    "mega_sale_price": None,
+                    "buy_qty": None,
+                    "get_free_qty": None,
+                    "offer_description": None,
+                    "bogo_start_date": None,
+                    "bogo_end_date": None,
+                    "offer_visibility": False,
+                    "updated_at": now_iso,
+                }
+            },
+        )
+        clear_api_cache()
+        return {
+            "status": "deactivated",
+            "modified_count": res.modified_count,
+            "matched_count": res.matched_count,
+        }
+
+    # Activate BOGO deal
+    buy_qty = max(1, int(payload.buy_qty or 1))
+    get_free_qty = max(1, int(payload.get_free_qty or 1))
+    deal_title = (payload.deal_title or "").strip() or f"Buy {buy_qty} Get {get_free_qty} Free"
+    start_dt = _parse_iso_datetime(payload.start_date)
+    end_dt = _parse_iso_datetime(payload.end_date)
+    if start_dt and end_dt and end_dt < start_dt:
+        raise HTTPException(status_code=400, detail="End date cannot be earlier than start date")
+
+    update_fields = {
+        "deal_type": "bogo",
+        "deal_text": deal_title,
+        "sale_title": deal_title,
+        "offer_description": (payload.offer_description or "").strip() or None,
+        "buy_qty": buy_qty,
+        "get_free_qty": get_free_qty,
+        "mega_sale_price": payload.mega_sale_price,
+        "bogo_start_date": payload.start_date.strip() if payload.start_date and payload.start_date.strip() else None,
+        "bogo_end_date": payload.end_date.strip() if payload.end_date and payload.end_date.strip() else None,
+        "offer_visibility": bool(True if payload.offer_visibility is None else payload.offer_visibility),
+        "updated_at": now_iso,
+    }
+    res = products_collection.update_many(
+        {"_id": {"$in": id_candidates}},
+        {"$set": update_fields},
+    )
+    clear_api_cache()
+    return {
+        "status": "activated",
+        "modified_count": res.modified_count,
+        "matched_count": res.matched_count,
+        "deal": update_fields,
+    }
+
+
 @router.put("/{product_id}", response_model=Product)
 def update_product(product_id: str, product: ProductUpdate, current_user: dict = Depends(require_admin)):
     """Update a product (Admin only)"""
@@ -510,9 +702,10 @@ def update_product(product_id: str, product: ProductUpdate, current_user: dict =
     products_collection = db["products"]
 
     try:
-        update_data = {k: v for k, v in product.model_dump().items() if v is not None}
+        update_data = product.model_dump(exclude_unset=True)
         if not update_data:
             raise HTTPException(status_code=400, detail="No fields to update")
+        update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
 
         # Synchronize customization_type and customization_scope
         c_type = update_data.get("customization_type")

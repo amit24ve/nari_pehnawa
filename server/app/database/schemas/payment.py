@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.utils.timezone import now_utc
 
 
 class RazorpayOrderCreate(BaseModel):
@@ -33,8 +34,8 @@ class Payment(BaseModel):
     customer_email: Optional[str] = None
     customer_phone: Optional[str] = None
     user_id: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True

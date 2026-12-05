@@ -7,6 +7,7 @@ from app.database.schemas.department import Department, DepartmentCreate, Depart
 from app.database import get_database
 from app.security import require_admin
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/departments", tags=["Departments"])
 
@@ -23,7 +24,7 @@ DEFAULT_DEPARTMENTS = [
 def _ensure_default_departments(db):
     dept_col = db["departments"]
     if dept_col.count_documents({}) == 0:
-        now = datetime.now()
+        now = now_utc()
         for d in DEFAULT_DEPARTMENTS:
             doc = {**d, "created_at": now, "updated_at": now}
             dept_col.insert_one(doc)
@@ -80,8 +81,8 @@ def get_departments():
                 "description": "",
                 "display_order": 10,
                 "is_active": True,
-                "created_at": datetime.now(),
-                "updated_at": datetime.now(),
+                "created_at": now_utc(),
+                "updated_at": now_utc(),
             })
             existing_names.add(cd.strip())
 
@@ -107,8 +108,8 @@ def create_department(data: DepartmentCreate, _admin=Depends(require_admin)):
     doc["name"] = name_clean
     if not doc.get("slug"):
         doc["slug"] = name_clean.lower().replace(" ", "-")
-    doc["created_at"] = datetime.now()
-    doc["updated_at"] = datetime.now()
+    doc["created_at"] = now_utc()
+    doc["updated_at"] = now_utc()
     res = dept_col.insert_one(doc)
     doc["_id"] = res.inserted_id
     clear_api_cache()
@@ -146,7 +147,7 @@ def update_department(dept_id: str, data: DepartmentUpdate, _admin=Depends(requi
         if "slug" not in update_data or not update_data["slug"]:
             update_data["slug"] = new_name.lower().replace(" ", "-")
 
-    update_data["updated_at"] = datetime.now()
+    update_data["updated_at"] = now_utc()
     updated = dept_col.find_one_and_update(filter_q, {"$set": update_data}, return_document=True)
 
     # CASCADE UPDATE to all Categories and Products if renamed!

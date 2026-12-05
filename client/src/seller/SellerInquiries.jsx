@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { formatIndianDate, formatIndianDateTime } from "../utils/dateTime";
 import { useLocation } from "react-router-dom";
 import {
   MessageSquare,
@@ -368,7 +369,7 @@ const SellerInquiries = () => {
                         {inq.replies?.length || 0} Replies
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        {new Date(inq.created_at).toLocaleDateString()}
+                        {formatIndianDate(inq.created_at)}
                       </span>
                     </div>
                     {isExpanded ? (
@@ -389,7 +390,7 @@ const SellerInquiries = () => {
                           <User className="w-3.5 h-3.5 text-[#0891b2]" />
                           <span>{seller?.shop_name || "My Store"} (You)</span>
                         </span>
-                        <span>{new Date(inq.created_at).toLocaleString()}</span>
+                        <span>{formatIndianDateTime(inq.created_at)}</span>
                       </div>
                       <p className="text-xs sm:text-sm text-slate-700 whitespace-pre-line leading-relaxed">
                         {inq.message}
@@ -410,7 +411,7 @@ const SellerInquiries = () => {
                                 <span>{reply.sender_name || "Nari Pehnawa Admin Team"}</span>
                               </span>
                               <span className="text-slate-400 text-[11px]">
-                                {new Date(reply.created_at).toLocaleString()}
+                                {formatIndianDateTime(reply.created_at)}
                               </span>
                             </div>
                             <p className="text-xs sm:text-sm text-slate-800 whitespace-pre-line leading-relaxed">

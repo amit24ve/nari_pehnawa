@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import shippingApi from "../services/shippingApi";
 import ShipmentTimeline from "./ShipmentTimeline";
+import { formatIndianDateTime } from "../utils/dateTime";
 
 /**
  * OrderTracking — customer-facing shipment tracking panel for a single
@@ -123,12 +124,7 @@ const OrderTracking = ({ orderId, isAdmin = false }) => {
             {historyLogs.map((log, idx) => {
               const statusName = log.to_status || "pending";
               const dateStr = log.created_at
-                ? new Date(log.created_at).toLocaleString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
+                ? formatIndianDateTime(log.created_at, "")
                 : "";
               return (
                 <div key={idx} className="relative flex gap-3">

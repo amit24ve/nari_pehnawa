@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from app.database import get_database
 from app.security import get_current_user, require_admin
 from app.services.invoice_service import InvoiceService
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/invoices", tags=["Invoices"])
 
@@ -43,7 +44,7 @@ def _ensure_invoice_record(db, order: dict) -> str:
             "invoice_number": invoice_number,
             "user_id": order.get("user_id"),
             "total_amount": order.get("total_amount"),
-            "created_at": datetime.now(),
+            "created_at": now_utc(),
         }
     )
     return invoice_number

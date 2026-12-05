@@ -46,7 +46,7 @@ const CookieConsent = ({ onConsentChange }) => {
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 left-6 md:left-auto md:max-w-md z-[9999] animate-in slide-in-from-bottom duration-500 ease-out">
+    <div className="fixed bottom-20 md:bottom-6 right-4 left-4 md:right-6 md:left-auto md:max-w-md z-[9999] animate-in slide-in-from-bottom duration-500 ease-out">
       <div className="bg-[#111827]/95 backdrop-blur-md border border-gray-800/80 rounded-2xl p-5 shadow-2xl flex flex-col gap-4 text-left">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import SmartImage from "../components/SmartImage";
 import {
   Heart,
   Trash2,
@@ -114,9 +115,10 @@ const Wishlist = () => {
             >
               {/* Image */}
               <div className={`relative h-52 sm:h-64 bg-gradient-to-br from-pink-100/50 to-amber-50/50 ${pebbleClass} border-[#8B0000]/15 border-2 group-hover:rounded-2xl group-active:rounded-2xl shadow-md group-hover:border-[#8B0000] group-active:border-[#8B0000] transition-all duration-500 ease-in-out overflow-hidden`}>
-                <img
-                  src={item.image || "/gob-kurta-set-1.png"}
+                <SmartImage
+                  src={item.image}
                   alt={item.name}
+                  wrapperClassName="w-full h-full"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                 />
               {/* Remove button */}
@@ -213,10 +215,11 @@ const Wishlist = () => {
 
             {/* Product info */}
             <div className="flex items-center gap-3 mb-5 pb-4 border-b border-gray-100">
-              <img
-                src={sizePickerItem.image || "/gob-kurta-set-1.png"}
+              <SmartImage
+                src={sizePickerItem.image}
                 alt={sizePickerItem.name}
-                className="w-14 h-14 object-cover rounded-xl"
+                wrapperClassName="w-14 h-14 rounded-xl flex-shrink-0"
+                className="w-full h-full object-cover"
               />
               <div>
                 <p className="text-sm font-semibold text-gray-800 line-clamp-2">

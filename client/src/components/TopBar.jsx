@@ -6,15 +6,21 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:71
 
 const DEFAULT_ANNOUNCEMENTS = [
   {
-    id: "def_festive",
-    text: "Grand Launch Celebration: Handcrafted Designer Ethnic Wear & Kurtis",
+    id: "def_bogo",
+    text: "Grand Launch Celebration: Buy 1 Get 1 Free on Handcrafted Designer Kurtis",
+    link: "/bogo",
+    cta: "Shop BOGO",
+  },
+  {
+    id: "def_jhumka",
+    text: "Complimentary Matching Jhumka Set with Every Kurti Order • Handcrafted in Uttar Pradesh",
     link: "/new-arrivals",
     cta: "Explore",
   },
   {
     id: "def_express_delivery",
-    text: "Express Pan-India Delivery on All Prepaid Orders Above ₹799",
-    link: "/category/sale",
+    text: "Express Pan-India Fast Delivery • Authentic Handcrafted Ethnic Boutique",
+    link: "/new-arrivals",
     cta: "Shop Now",
   },
   {
@@ -102,7 +108,7 @@ const TopBar = () => {
   const marqueeItems = [...baseItems, ...baseItems];
 
   return (
-    <div className="relative z-50 bg-[#1F0407] text-[#F7F4EE] border-b border-[#D4AF37]/20 select-none overflow-hidden h-[34px] sm:h-[36px] flex items-center">
+    <div className="relative z-50 bg-[#780016] text-[#FFF9F5] border-b border-[#D4AF37]/35 select-none overflow-hidden h-[36px] sm:h-[38px] flex items-center shadow-xs">
       <style>{`
         @keyframes npTopMarquee {
           0% {
@@ -133,7 +139,7 @@ const TopBar = () => {
       `}</style>
 
       {/* Left Edge Luxury Gradient Fade Mask */}
-      <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 sm:w-16 bg-gradient-to-r from-[#1F0407] to-transparent z-10" />
+      <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 sm:w-16 bg-gradient-to-r from-[#780016] to-transparent z-10" />
 
       {/* Full-width continuous scrolling marquee track */}
       <div className="np-marquee-wrapper">
@@ -142,16 +148,16 @@ const TopBar = () => {
             const content = (
               <div className="inline-flex items-center gap-2.5 sm:gap-3 text-xs font-normal px-6 sm:px-9 group cursor-pointer leading-none">
                 {/* Elegant Minimal Gold Star Separator */}
-                <span className="text-[#D4AF37] text-[8px] select-none opacity-60">✦</span>
+                <span className="text-[#FFD700] text-[9px] select-none opacity-80">✦</span>
 
                 {/* Announcement Headline */}
-                <span className="font-sans font-medium text-[#F7F4EE]/90 whitespace-nowrap tracking-[0.04em] text-[11px] sm:text-[11.5px] transition-colors group-hover:text-white">
+                <span className="font-sans font-medium text-white/95 whitespace-nowrap tracking-[0.035em] text-[11.5px] sm:text-[12px] transition-colors group-hover:text-amber-100">
                   {item.text}
                 </span>
 
                 {/* Inline Minimal Luxury CTA */}
                 {item.cta && (
-                  <span className="inline-flex items-center gap-0.5 text-[#E5C378] font-semibold text-[10.5px] tracking-wide whitespace-nowrap opacity-90 group-hover:opacity-100 group-hover:underline">
+                  <span className="inline-flex items-center gap-0.5 text-[#FDE68A] font-bold text-[11px] tracking-wide whitespace-nowrap opacity-90 group-hover:opacity-100 group-hover:underline">
                     <span>{item.cta}</span>
                     <ChevronRight className="w-2.5 h-2.5" />
                   </span>
@@ -177,14 +183,14 @@ const TopBar = () => {
       </div>
 
       {/* Permanently FIXED Right Button: Enquiry as Seller (Refined Luxury Concierge Pill) */}
-      <div className="absolute right-0 top-0 bottom-0 z-30 flex items-center pl-8 sm:pl-12 pr-3 sm:pr-4 bg-gradient-to-l from-[#1F0407] via-[#1F0407]/95 to-transparent pointer-events-auto">
+      <div className="absolute right-0 top-0 bottom-0 z-30 flex items-center pl-8 sm:pl-12 pr-3 sm:pr-4 bg-gradient-to-l from-[#780016] via-[#780016]/95 to-transparent pointer-events-auto">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("np_open_seller_inquiry"))}
-          className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2D060D] hover:bg-[#3D0A14] text-[#F3E5AB] hover:text-white text-[10.5px] sm:text-[11px] font-medium tracking-wide uppercase shadow-xs transition-all duration-200 cursor-pointer whitespace-nowrap border border-[#D4AF37]/45 hover:border-[#D4AF37] active:scale-95"
+          className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#52000E] hover:bg-[#600012] text-[#FDE68A] hover:text-white text-[10.5px] sm:text-[11px] font-bold tracking-wide uppercase shadow-xs transition-all duration-200 cursor-pointer whitespace-nowrap border border-[#D4AF37]/50 hover:border-[#FFD700] active:scale-95"
           title="Submit merchant partner inquiry & sell on Nari Pehnawa"
         >
-          <Store className="w-3.5 h-3.5 text-[#D4AF37] transition-transform duration-200 group-hover:scale-110 flex-shrink-0" />
+          <Store className="w-3.5 h-3.5 text-[#FFD700] transition-transform duration-200 group-hover:scale-110 flex-shrink-0" />
           <span className="hidden sm:inline">Enquiry as Seller</span>
           <span className="sm:hidden text-[10px]">Seller Enquiry</span>
         </button>

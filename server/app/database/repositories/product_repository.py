@@ -3,6 +3,7 @@ from app.config import mongodb_url, mongo_db
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from bson import ObjectId
+from app.utils.timezone import now_utc
 
 
 class ProductRepository:
@@ -10,8 +11,8 @@ class ProductRepository:
         self.collection = db["products"]
 
     async def create(self, product_data: dict) -> dict:
-        product_data["created_at"] = datetime.now()
-        product_data["updated_at"] = datetime.now()
+        product_data["created_at"] = now_utc()
+        product_data["updated_at"] = now_utc()
         result = await self.collection.insert_one(product_data)
         product_data["_id"] = str(result.inserted_id)
         return product_data
@@ -97,7 +98,7 @@ class ProductRepository:
         return await self.collection.count_documents(query)
 
     async def update(self, product_id: str, product_data: dict) -> Optional[dict]:
-        product_data["updated_at"] = datetime.now()
+        product_data["updated_at"] = now_utc()
         result = await self.collection.find_one_and_update(
             {"_id": ObjectId(product_id)},
             {"$set": product_data},
@@ -123,7 +124,7 @@ class ProductRepository:
     async def update_rating(self, product_id: str, rating: float, review_count: int) -> Optional[dict]:
         result = await self.collection.find_one_and_update(
             {"_id": ObjectId(product_id)},
-            {"$set": {"rating": rating, "review_count": review_count, "updated_at": datetime.now()}},
+            {"$set": {"rating": rating, "review_count": review_count, "updated_at": now_utc()}},
             return_document=True
         )
         if result:

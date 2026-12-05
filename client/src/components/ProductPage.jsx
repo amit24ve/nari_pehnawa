@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { SectionHeading } from "./NariHeadingDecoration";
+import SmartImage from "./SmartImage";
+import { formatIndianDate } from "../utils/dateTime";
 import {
   Star,
   Heart,
@@ -52,7 +54,8 @@ import ImageZoomModal from "./ImageZoomModal";
 import CheckoutModal from "./CheckoutModal";
 import useSEO from "../hooks/useSEO";
 import { resolveImageUrl, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
-import { trackViewContent, trackAddToCart, getMetaCatalogId } from "../utils/metaPixel";
+import { getMetaCatalogId } from "../utils/metaPixel";
+import { trackViewItem, trackAddToCart } from "../utils/ecommerceAnalytics";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 const FALLBACK_IMG = DEFAULT_FALLBACK_IMAGE;
@@ -127,7 +130,7 @@ const ProductPage = () => {
     if (trackedProductRef.current === cleanId) return;
     trackedProductRef.current = cleanId;
 
-    trackViewContent(product);
+    trackViewItem(product);
   }, [product, productId]);
 
   useSEO(
@@ -161,46 +164,6 @@ const ProductPage = () => {
     setMetaTag("property", "product:availability", product.in_stock !== false ? "in stock" : "out of stock");
     setMetaTag("property", "product:condition", "new");
     setMetaTag("property", "product:brand", product.brand || "Nari Pehnawa");
-
-    const schemaScriptId = "meta-product-jsonld";
-    let scriptEl = document.getElementById(schemaScriptId);
-    if (!scriptEl) {
-      scriptEl = document.createElement("script");
-      scriptEl.id = schemaScriptId;
-      scriptEl.type = "application/ld+json";
-      document.head.appendChild(scriptEl);
-    }
-    scriptEl.textContent = JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "Product",
-      "name": product.name,
-      "image": [resolveImageUrl(product.image, FALLBACK_IMG)],
-      "description": product.description || product.name,
-      "sku": catalogId,
-      "productID": catalogId,
-      "brand": {
-        "@type": "Brand",
-        "name": product.brand || "Nari Pehnawa"
-      },
-      "offers": {
-        "@type": "Offer",
-        "url": window.location.href,
-        "priceCurrency": "INR",
-        "price": product.price,
-        "itemCondition": "https://schema.org/NewCondition",
-        "availability": product.in_stock !== false ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-        "seller": {
-          "@type": "Organization",
-          "name": "Nari Pehnawa"
-        }
-      }
-    });
-
-    return () => {
-      if (scriptEl && scriptEl.parentNode) {
-        scriptEl.parentNode.removeChild(scriptEl);
-      }
-    };
   }, [product]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -227,13 +190,35 @@ const ProductPage = () => {
     (searchParams.get("sale") === "1" || searchParams.get("sale") === "mega" || searchParams.get("from") === "sale")
   );
 
-  // Pricing: When in sale mode use mega_sale_price, otherwise use standard catalog price
+  // Match size/color-level variant pricing when available
+  const activePricingVariant = useMemo(() => {
+    if (!product) return null;
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      const exact = product.variants.find(
+        (v) =>
+          (!selectedSize || v.size === selectedSize) &&
+          (!selectedColor || !v.color || v.color.toLowerCase() === selectedColor.toLowerCase())
+      );
+      if (exact) return exact;
+      if (selectedSize) {
+        const bySize = product.variants.find((v) => v.size === selectedSize);
+        if (bySize) return bySize;
+      }
+    }
+    if (selectedSize && product.size_pricing && product.size_pricing[selectedSize]) {
+      return product.size_pricing[selectedSize];
+    }
+    return null;
+  }, [product, selectedSize, selectedColor]);
+
+  // Pricing: When in sale mode use mega_sale_price, otherwise use variant/size price or standard catalog price
+  const baseCatalogPrice = Number(activePricingVariant?.selling_price || product?.price || product?.mega_sale_price || 0);
   const currentPrice = isSaleMode
-    ? (Number(product?.mega_sale_price) || Number(product?.price) || 0)
-    : (Number(product?.price) || Number(product?.mega_sale_price) || 0);
+    ? (Number(product?.mega_sale_price) || baseCatalogPrice)
+    : baseCatalogPrice;
   const currentMRP = isSaleMode
-    ? (Number(product?.original_price) || Math.round(currentPrice * 1.5))
-    : (Number(product?.original_price) || 0);
+    ? (Number(activePricingVariant?.mrp || product?.original_price) || Math.round(currentPrice * 1.5))
+    : (Number(activePricingVariant?.mrp || product?.original_price) || 0);
 
   // Selected variant for the currently selected color
   const activeVariant = useMemo(() => {
@@ -569,7 +554,7 @@ const ProductPage = () => {
       .then((data) => {
         const normalized = { ...data, id: data._id || data.id, meta_catalog_id: data.meta_catalog_id || data.sku || data._id || data.id };
         setProduct(normalized);
-        trackViewContent(normalized);
+        trackViewItem(normalized);
         setProductWishlistCount(normalized.wishlist_count || 0);
         
         // Auto select first in-stock size
@@ -901,7 +886,12 @@ const ProductPage = () => {
   const handleAddToCart = useCallback(
     async (goToCart = false) => {
       if (!product) return;
-      const dealLabel = isSaleMode ? (product.deal_text || "Mega Sale Deal") : null;
+      const isBogo = product.deal_type === "bogo" || (product.deal_text && product.deal_text.toLowerCase().includes("bogo"));
+      const dealLabel = isBogo
+        ? (product.deal_text || "BUY 1 GET 1 FREE (BOGO)")
+        : isSaleMode
+        ? (product.deal_text || "Mega Sale Deal")
+        : null;
       const matchedVariant = product.color_variants?.find(v => v.color_name?.toLowerCase() === selectedColor?.toLowerCase());
       const variantImg = matchedVariant?.image || matchedVariant?.images?.[0] || product.image;
       const ok = await addToCart({
@@ -912,10 +902,12 @@ const ProductPage = () => {
         size: selectedSize,
         color: selectedColor || matchedVariant?.color_name || "",
         quantity,
+        deal_type: isBogo ? "bogo" : product.deal_type || (isSaleMode ? "megasale" : null),
         deal_text: dealLabel,
-        offer_type: isSaleMode ? "megasale" : "standard",
+        offer_type: isBogo ? "megasale" : isSaleMode ? "megasale" : "standard",
       });
       if (ok) {
+        trackAddToCart(product, quantity, selectedSize);
         setAddedMsg(goToCart ? "" : "Added to cart!");
         if (goToCart) navigate("/cart");
         else setTimeout(() => setAddedMsg(""), 2000);
@@ -926,7 +918,12 @@ const ProductPage = () => {
 
   const handleBuyNow = useCallback(() => {
     if (!product) return;
-    const dealLabel = isSaleMode ? (product.deal_text || "Mega Sale Deal") : null;
+    const isBogo = product.deal_type === "bogo" || (product.deal_text && product.deal_text.toLowerCase().includes("bogo"));
+    const dealLabel = isBogo
+      ? (product.deal_text || "BUY 1 GET 1 FREE (BOGO)")
+      : isSaleMode
+      ? (product.deal_text || "Mega Sale Deal")
+      : null;
     const matchedVariant = product.color_variants?.find(v => v.color_name?.toLowerCase() === selectedColor?.toLowerCase());
     const variantImg = matchedVariant?.image || matchedVariant?.images?.[0] || product.image;
     const buyItem = {
@@ -938,20 +935,21 @@ const ProductPage = () => {
       size: selectedSize || "",
       color: selectedColor || matchedVariant?.color_name || "",
       productUrl: window.location.pathname,
+      deal_type: isBogo ? "bogo" : product.deal_type || (isSaleMode ? "megasale" : null),
       deal_text: dealLabel,
-      offer_type: isSaleMode ? "megasale" : "standard",
+      offer_type: isBogo ? "megasale" : isSaleMode ? "megasale" : "standard",
     };
-    if (!user) {
-      openLoginModal(`🔐 Please sign in to complete your purchase of "${product.name}"`, {
-        type: "buy_now",
-        item: buyItem,
-      });
-      return;
-    }
+    // Frictionless Buy Now: guest users can proceed directly to checkout
+    trackBeginCheckout([buyItem], currentPrice * quantity, null);
     setShowCheckout(true);
-  }, [product, isSaleMode, currentPrice, user, quantity, selectedSize, selectedColor, openLoginModal]);
+  }, [product, isSaleMode, currentPrice, user, quantity, selectedSize, selectedColor]);
 
-  const dealLabel = isSaleMode ? (product?.deal_text || "Mega Sale Deal") : null;
+  const isBogoItem = product?.deal_type === "bogo" || (product?.deal_text && product?.deal_text.toLowerCase().includes("bogo"));
+  const dealLabel = isBogoItem
+    ? (product?.deal_text || "BUY 1 GET 1 FREE (BOGO)")
+    : isSaleMode
+    ? (product?.deal_text || "Mega Sale Deal")
+    : null;
   const currentMatchedVariant = product?.color_variants?.find(v => v.color_name?.toLowerCase() === selectedColor?.toLowerCase());
   const currentVariantImg = currentMatchedVariant?.image || currentMatchedVariant?.images?.[0] || product?.image;
   const buyNowItem = pendingCheckout?.item
@@ -966,16 +964,22 @@ const ProductPage = () => {
           quantity,
           size: selectedSize || "",
           color: selectedColor || currentMatchedVariant?.color_name || "",
+          deal_type: isBogoItem ? "bogo" : product.deal_type || (isSaleMode ? "megasale" : null),
           deal_text: dealLabel,
-          offer_type: isSaleMode ? "megasale" : "standard",
+          offer_type: isBogoItem ? "megasale" : isSaleMode ? "megasale" : "standard",
         },
       ]
     : [];
   const buyNowSubtotal = buyNowItem[0] ? buyNowItem[0].price * buyNowItem[0].quantity : 0;
+  const buyNowBogoDiscount =
+    isBogoItem && buyNowItem[0] && buyNowItem[0].quantity >= 2
+      ? Math.floor(buyNowItem[0].quantity / 2) * Number(buyNowItem[0].price || 0)
+      : 0;
+  const buyNowAfterDiscount = Math.max(0, buyNowSubtotal - buyNowBogoDiscount);
   const userOrderCount = user?.orders_count || 0;
-  const isFreeDeliveryForUser = userOrderCount < (deliveryRules?.free_delivery_order_count ?? 3);
-  const buyNowShipping = isFreeDeliveryForUser || buyNowSubtotal >= 999 || buyNowSubtotal === 0 ? 0 : (deliveryRules?.default_delivery_charge ?? 99);
-  const buyNowTotal = buyNowSubtotal + buyNowShipping;
+  const isFreeDeliveryForUser = Boolean(user) && userOrderCount < (deliveryRules?.free_delivery_order_count ?? 3);
+  const buyNowShipping = isFreeDeliveryForUser || buyNowAfterDiscount >= 799 || buyNowAfterDiscount === 0 ? 0 : (deliveryRules?.default_delivery_charge ?? 99);
+  const buyNowTotal = buyNowAfterDiscount + buyNowShipping;
 
   /* ── PIN Code Servicability Check ── */
   const handlePincodeCheck = (e) => {
@@ -1028,39 +1032,132 @@ const ProductPage = () => {
   const activeSizeStock = activeVariant?.size_stock || product?.size_stock || {};
   const catSlug = slugify(product?.category || "");
   const discount = product?.discount || 0;
-  const sku = `NP-${(product?.category || "KRT").slice(0, 3).toUpperCase()}-${(product?.id || "101").slice(-5).toUpperCase()}`;
+  const canonicalId = product?._id || product?.id || String(productId);
+  const canonicalUrl = `https://naripehnawa.com/product/${canonicalId}`;
 
-  /* ── JSON-LD Structured Data for Google Rich Snippets ── */
+  /* ── JSON-LD Structured Data for Google Rich Snippets & Merchant Center ── */
   const jsonLdSchema = useMemo(() => {
     if (!product) return null;
-    return {
-      "@context": "https://schema.org/",
+    const prodImages = Array.isArray(images) && images.length > 0 
+      ? images 
+      : [resolveImageUrl(product.image, FALLBACK_IMG)];
+    const priceVal = Number(currentPrice || product.price || 0);
+    const inStock = product.in_stock !== false;
+    const catName = product.category || "Women's Ethnic Wear";
+
+    const productNode = {
       "@type": "Product",
+      "@id": `${canonicalUrl}#product`,
       "name": product.name,
-      "image": images,
-      "description": product.description,
-      "sku": sku,
+      "image": prodImages,
+      "description": product.description || product.name,
+      "sku": canonicalId,
+      "productID": canonicalId,
       "brand": {
         "@type": "Brand",
         "name": product.brand || "Nari Pehnawa"
       },
+      "category": `Women's Ethnic Wear > ${catName}`,
       "offers": {
         "@type": "Offer",
-        "url": window.location.href,
+        "url": canonicalUrl,
         "priceCurrency": "INR",
-        "price": product.price,
-        "availability": product.in_stock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-        "itemCondition": "https://schema.org/NewCondition"
-      },
-      ...((reviewStats?.total_reviews > 0 || product.review_count > 0) ? {
-        "aggregateRating": {
-          "@type": "AggregateRating",
-          "ratingValue": reviewStats?.total_reviews > 0 ? reviewStats.average_rating : (product.rating || 5.0),
-          "reviewCount": reviewStats?.total_reviews > 0 ? reviewStats.total_reviews : (product.review_count || 1)
+        "price": priceVal,
+        "itemCondition": "https://schema.org/NewCondition",
+        "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+        "priceValidUntil": "2027-12-31",
+        "seller": {
+          "@type": "Organization",
+          "name": "Nari Pehnawa"
+        },
+        "hasMerchantReturnPolicy": {
+          "@type": "MerchantReturnPolicy",
+          "applicableCountry": "IN",
+          "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+          "merchantReturnDays": 7,
+          "returnMethod": "https://schema.org/ReturnByMail",
+          "returnFees": "https://schema.org/FreeReturn"
+        },
+        "shippingDetails": {
+          "@type": "OfferShippingDetails",
+          "shippingRate": {
+            "@type": "MonetaryAmount",
+            "value": priceVal >= 799 ? 0.0 : 99.0,
+            "currency": "INR"
+          },
+          "shippingDestination": {
+            "@type": "DefinedRegion",
+            "addressCountry": "IN"
+          },
+          "deliveryTime": {
+            "@type": "ShippingDeliveryTime",
+            "handlingTime": {
+              "@type": "QuantitativeValue",
+              "minValue": 1,
+              "maxValue": 2,
+              "unitCode": "DAY"
+            },
+            "transitTime": {
+              "@type": "QuantitativeValue",
+              "minValue": 3,
+              "maxValue": 7,
+              "unitCode": "DAY"
+            }
+          }
         }
-      } : {})
+      }
     };
-  }, [product, images, sku, reviewStats]);
+
+    // Include AggregateRating strictly when authentic customer reviews exist
+    if (reviewStats?.total_reviews > 0 && reviewStats?.average_rating > 0) {
+      productNode.aggregateRating = {
+        "@type": "AggregateRating",
+        "ratingValue": Number(reviewStats.average_rating),
+        "reviewCount": Number(reviewStats.total_reviews),
+        "bestRating": 5,
+        "worstRating": 1
+      };
+    } else if (Array.isArray(dbReviews) && dbReviews.length > 0) {
+      const avg = dbReviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / dbReviews.length;
+      productNode.aggregateRating = {
+        "@type": "AggregateRating",
+        "ratingValue": Number(avg.toFixed(1)),
+        "reviewCount": dbReviews.length,
+        "bestRating": 5,
+        "worstRating": 1
+      };
+    }
+
+    const breadcrumbNode = {
+      "@type": "BreadcrumbList",
+      "@id": `${canonicalUrl}#breadcrumb`,
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Home",
+          "item": "https://naripehnawa.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": catName,
+          "item": `https://naripehnawa.com/category/${catSlug}`
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": product.name,
+          "item": canonicalUrl
+        }
+      ]
+    };
+
+    return {
+      "@context": "https://schema.org",
+      "@graph": [productNode, breadcrumbNode]
+    };
+  }, [product, images, canonicalId, canonicalUrl, catSlug, reviewStats, dbReviews]);
 
   if (loading) {
     return (
@@ -1203,14 +1300,14 @@ const ProductPage = () => {
                 </button>
               )}
 
-              {/* Main Image with In-Place Zoom Magnifier */}
-              <img
-                src={images[activeImg] || images[0] || resolveImageUrl(product?.image, FALLBACK_IMG)}
+              {/* Main Image with In-Place Zoom Magnifier & Skeleton Loader */}
+              <SmartImage
+                src={images[activeImg] || images[0] || product?.image}
+                version={product?.updated_at || product?.id}
                 alt={product.name}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = images[0] || resolveImageUrl(product?.image, FALLBACK_IMG);
-                }}
+                loading="eager"
+                decoding="sync"
+                wrapperClassName="w-full h-full max-h-[580px] flex items-center justify-center"
                 className="w-full h-full max-h-[580px] object-cover sm:object-contain will-change-transform pointer-events-none select-none"
                 style={{
                   transform: isZoomed ? "scale(2.3)" : (isHovered ? "scale(1.05)" : "scale(1)"),
@@ -1309,7 +1406,7 @@ const ProductPage = () => {
             {/* Header info */}
             <div>
               <div className="flex items-center justify-end gap-2 mb-1">
-                <span className="text-[11px] font-mono text-gray-400">SKU: {sku}</span>
+                <span className="text-[11px] font-mono text-gray-400">SKU: {product.sku || product.id}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-serif font-bold text-gray-900 leading-snug mb-3">
                 {product.name}
@@ -1389,13 +1486,44 @@ const ProductPage = () => {
                     </span>
                   </>
                 )}
-                {isSaleMode && product.deal_text && (
+                {isBogoItem ? (
+                  <span className="text-xs font-black text-white bg-gradient-to-r from-[#8B0000] via-rose-700 to-amber-600 px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5 animate-pulse">
+                    <span>🎁</span>
+                    <span>{product.deal_text || "BUY 1 GET 1 FREE (BOGO)"}</span>
+                  </span>
+                ) : isSaleMode && product.deal_text ? (
                   <span className="text-xs font-black text-white bg-gradient-to-r from-amber-600 to-rose-700 px-2.5 py-1 rounded-full shadow-sm flex items-center gap-1">
                     <span>⚡</span>
                     <span>{product.deal_text} Active</span>
                   </span>
-                )}
+                ) : null}
               </div>
+
+              {/* Dedicated BOGO Campaign Callout */}
+              {isBogoItem && (
+                <div className="bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border border-rose-200/90 rounded-2xl p-3.5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#8B0000] to-rose-600 flex items-center justify-center text-white shrink-0 shadow-sm text-sm">
+                      🎁
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs sm:text-sm text-rose-950 flex items-center gap-1.5">
+                        Buy 1 Get 1 Free (BOGO Promotion)
+                        <span className="bg-rose-200 text-rose-900 text-[10px] font-black px-1.5 py-0.5 rounded uppercase">Active Deal</span>
+                      </h4>
+                      <p className="text-[11px] text-rose-900/80 mt-0.5 leading-snug">
+                        Add any 2 BOGO styles to your cart — the matching or lower-priced item is automatically 100% FREE at checkout!
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/bogo"
+                    className="shrink-0 px-3 py-1.5 bg-[#8B0000] hover:bg-[#6B0000] text-white text-xs font-bold rounded-xl transition flex items-center gap-1 shadow-xs"
+                  >
+                    Explore BOGO Styles <ChevronRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
 
               {/* Dynamic Active Coupon Banner */}
               {(() => {
@@ -2096,7 +2224,7 @@ const ProductPage = () => {
                 const rId = rev._id || rev.id;
                 const baseHelpful = rev.helpful_count || 15;
                 const currentHelpful = helpfulVotes[rId] ? baseHelpful + 1 : baseHelpful;
-                const formattedDate = rev.created_at ? new Date(rev.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) : "Recent";
+                const formattedDate = rev.created_at ? formatIndianDate(rev.created_at, "Recent") : "Recent";
                 return (
                   <div key={rId} className="py-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
@@ -2219,7 +2347,7 @@ const ProductPage = () => {
                         </span>
                         {item.replied_at && (
                           <span className="text-[10px] text-gray-400">
-                            {new Date(item.replied_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
+                            {formatIndianDate(item.replied_at)}
                           </span>
                         )}
                       </div>
@@ -2495,7 +2623,7 @@ const ProductPage = () => {
         }}
         items={buyNowItem}
         subtotal={buyNowSubtotal}
-        discount={0}
+        discount={buyNowBogoDiscount}
         shipping={buyNowShipping}
         total={buyNowTotal}
         onOrderPlaced={() => {

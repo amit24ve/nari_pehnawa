@@ -17,6 +17,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { useAuth } from "../context/AuthProvider";
+import { formatIndianDateTime } from "../utils/dateTime";
 
 const API_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -293,13 +294,7 @@ const CoinsWallet = () => {
             {filteredTransactions.map((tx) => {
               const isCredit = tx.coins > 0;
               const dateStr = tx.created_at
-                ? new Date(tx.created_at).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit"
-                  })
+                ? formatIndianDateTime(tx.created_at, "Recent")
                 : "Recent";
 
               return (

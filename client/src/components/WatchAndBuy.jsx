@@ -18,7 +18,7 @@ import {
   ChevronRight,
   Loader2
 } from "lucide-react";
-import { resolveImageUrl, DEFAULT_FALLBACK_IMAGE } from "../utils/imageUrl";
+import { resolveImageUrl } from "../utils/imageUrl";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -401,7 +401,7 @@ const WatchAndBuy = () => {
                     <video
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                       src={resolveImageUrl(video.video_url || video.videoUrl)}
-                      poster={resolveImageUrl(video.thumbnail, DEFAULT_FALLBACK_IMAGE)}
+                      poster={resolveImageUrl(video.thumbnail, "", video.updated_at)}
                       autoPlay
                       loop
                       muted
@@ -503,7 +503,7 @@ const WatchAndBuy = () => {
               loop
               playsInline
               muted={isMuted}
-              poster={resolveImageUrl(activeReel.thumbnail, DEFAULT_FALLBACK_IMAGE)}
+              poster={resolveImageUrl(activeReel.thumbnail, "", activeReel.updated_at)}
             >
               <source src={resolveImageUrl(activeReel.video_url || activeReel.videoUrl)} type="video/mp4" />
             </video>

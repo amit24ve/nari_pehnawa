@@ -22,7 +22,9 @@ from datetime import datetime
 from typing import Optional
 
 from bson import ObjectId
+from pymongo import ReturnDocument
 from pymongo.database import Database
+from app.utils.timezone import now_utc
 
 
 class InsufficientStockError(Exception):
@@ -77,7 +79,7 @@ class InventoryService:
                 "stock_before": stock_before,
                 "stock_after": stock_after,
                 "reason": reason,
-                "created_at": datetime.now(),
+                "created_at": now_utc(),
             }
         )
 
@@ -95,9 +97,13 @@ class InventoryService:
         )
         if not product:
             raise ValueError(f"Product not found: {product_id}")
-        if size and product.get("size_stock") and size in product["size_stock"]:
-            return int(product["size_stock"][size])
-        return int(product.get("stock_quantity", 0))
+        size_stock = product.get("size_stock")
+        if size and isinstance(size_stock, dict):
+            clean_size = str(size).strip().upper()
+            for k, v in size_stock.items():
+                if str(k).strip().upper() == clean_size:
+                    return int(v or 0)
+        return int(product.get("stock_quantity", 0) or 0)
 
     def check_availability(self, items: list[StockLineItem]) -> list[str]:
         """Returns a list of human-readable error strings for any item that
@@ -122,11 +128,14 @@ class InventoryService:
         self, product_id: str, quantity: int, order_id: Optional[str] = None, size: Optional[str] = None
     ) -> int:
         """
-        Deducts `quantity` from stock_quantity (and size_stock.<size> if size provided).
-        Updates `in_stock` to False once total stock reaches 0.
+        Atomically deducts `quantity` from stock_quantity (and size_stock.<size> if size provided)
+        using find_one_and_update with a $gte guard to prevent overselling under concurrency.
         """
+        if quantity <= 0:
+            raise ValueError("Quantity must be positive")
+
         oid = self._to_oid(product_id)
-        product = self.products.find_one({"_id": oid})
+        product = self.products.find_one({"_id": oid}, {"size_stock": 1, "stock_quantity": 1, "variants": 1})
         if not product:
             raise ValueError(f"Product not found: {product_id}")
 
@@ -140,37 +149,73 @@ class InventoryService:
                     break
 
         current_stock = int(product.get("stock_quantity", 0) or 0)
-        new_total_stock = max(0, current_stock - quantity)
 
         if matched_size_key:
-            current_size_stock = int(size_stock.get(matched_size_key, 0) or 0)
-            new_size_stock = max(0, current_size_stock - quantity)
-            size_stock[matched_size_key] = new_size_stock
-
-            sum_sizes = sum(int(v or 0) for v in size_stock.values())
-            new_total_stock = sum_sizes
-
-            self.products.update_one(
-                {"_id": oid},
+            updated_doc = self.products.find_one_and_update(
                 {
-                    "$set": {
-                        f"size_stock.{matched_size_key}": new_size_stock,
-                        "stock_quantity": new_total_stock,
-                        "in_stock": new_total_stock > 0,
-                        "updated_at": datetime.now()
-                    }
-                }
+                    "_id": oid,
+                    f"size_stock.{matched_size_key}": {"$gte": quantity},
+                },
+                {
+                    "$inc": {
+                        f"size_stock.{matched_size_key}": -quantity,
+                        "stock_quantity": -quantity,
+                        "stock": -quantity,
+                    },
+                    "$set": {"updated_at": now_utc()},
+                },
+                return_document=ReturnDocument.AFTER,
             )
+            if not updated_doc:
+                avail = int(size_stock.get(matched_size_key, 0) or 0)
+                raise InsufficientStockError(product_id, quantity, avail)
+
+            updated_sizes = dict(updated_doc.get("size_stock") or {})
+            new_total_stock = max(0, sum(max(0, int(v or 0)) for v in updated_sizes.values()))
+            set_payload = {
+                "stock": new_total_stock,
+                "stock_quantity": new_total_stock,
+                "in_stock": new_total_stock > 0,
+            }
+            variants = updated_doc.get("variants")
+            if isinstance(variants, list) and variants:
+                updated_variants = []
+                deducted = False
+                for v in variants:
+                    v_copy = dict(v)
+                    if not deducted and str(v_copy.get("size") or "").strip().upper() == str(matched_size_key).strip().upper():
+                        v_copy["stock"] = max(0, int(v_copy.get("stock") or 0) - quantity)
+                        deducted = True
+                    updated_variants.append(v_copy)
+                set_payload["variants"] = updated_variants
+            self.products.update_one({"_id": oid}, {"$set": set_payload})
         else:
+            updated_doc = self.products.find_one_and_update(
+                {
+                    "_id": oid,
+                    "stock_quantity": {"$gte": quantity},
+                },
+                {
+                    "$inc": {
+                        "stock_quantity": -quantity,
+                        "stock": -quantity,
+                    },
+                    "$set": {"updated_at": now_utc()},
+                },
+                return_document=ReturnDocument.AFTER,
+            )
+            if not updated_doc:
+                raise InsufficientStockError(product_id, quantity, current_stock)
+            new_total_stock = max(0, int(updated_doc.get("stock_quantity") or 0))
             self.products.update_one(
                 {"_id": oid},
                 {
                     "$set": {
+                        "stock": new_total_stock,
                         "stock_quantity": new_total_stock,
                         "in_stock": new_total_stock > 0,
-                        "updated_at": datetime.now()
                     }
-                }
+                },
             )
 
         self._log(
@@ -226,7 +271,7 @@ class InventoryService:
                         f"size_stock.{matched_size_key}": new_size_stock,
                         "stock_quantity": new_total_stock,
                         "in_stock": True,
-                        "updated_at": datetime.now()
+                        "updated_at": now_utc()
                     }
                 }
             )
@@ -237,7 +282,7 @@ class InventoryService:
                     "$set": {
                         "stock_quantity": new_total_stock,
                         "in_stock": True,
-                        "updated_at": datetime.now()
+                        "updated_at": now_utc()
                     }
                 }
             )

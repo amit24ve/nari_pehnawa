@@ -15,6 +15,7 @@ from typing import Optional
 from pymongo.database import Database
 
 from app.database.schemas.coupon import CouponType
+from app.utils.timezone import now_utc, ensure_utc
 
 
 class CouponService:
@@ -65,9 +66,9 @@ class CouponService:
         if not coupon.get("is_active", True):
             return self._invalid(code_norm, "This coupon is no longer active.")
 
-        now = datetime.now()
-        valid_from = coupon.get("valid_from")
-        valid_until = coupon.get("valid_until")
+        now = now_utc()
+        valid_from = ensure_utc(coupon.get("valid_from"))
+        valid_until = ensure_utc(coupon.get("valid_until"))
         if valid_from and now < valid_from:
             return self._invalid(code_norm, "This coupon is not active yet.")
         if valid_until and now > valid_until:

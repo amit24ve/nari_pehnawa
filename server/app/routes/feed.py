@@ -22,23 +22,46 @@ def _resolve_full_image_url(image_path: str) -> str:
     if not image_path:
         return f"{BASE_FRONTEND_URL}/logo_square.png"
     img = str(image_path).strip()
-    if img.startswith("http://") or img.startswith("https://"):
+    if img.startswith("http://"):
+        return "https://" + img[7:]
+    if img.startswith("https://"):
         return img
     if img.startswith("/"):
         return f"{BASE_FRONTEND_URL}{img}"
     return f"{BASE_FRONTEND_URL}/{img}"
 
 
+PUBLIC_PRODUCT_QUERY = {
+    "is_deleted": {"$ne": True},
+    "$and": [
+        {
+            "$or": [
+                {"seller_id": {"$exists": False}},
+                {"seller_id": None},
+                {"seller_id": ""},
+                {"is_approved": True},
+                {"approval_status": "approved"},
+            ]
+        },
+        {
+            "$or": [
+                {"is_active": True},
+                {"is_active": {"$exists": False}},
+            ]
+        },
+    ],
+}
+
+
 @router.get("/facebook-catalog.xml", response_class=Response)
 @router.get("/meta.xml", response_class=Response)
-@router.get("/google-merchant.xml", response_class=Response)
 def get_meta_xml_feed():
     """
-    Dynamic XML Product Feed for Meta Commerce Manager / Facebook Catalog & Google Merchant.
+    Dynamic XML Product Feed for Meta Commerce Manager / Facebook Catalog.
     Guarantees 100% ID matching with Meta Pixel and Conversions API events.
     """
     db = get_database()
-    products = list(db["products"].find({}))
+    products = list(db["products"].find(PUBLIC_PRODUCT_QUERY))
 
     xml_lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -89,7 +112,7 @@ def get_meta_csv_feed():
     Dynamic CSV Product Feed for Meta Commerce Manager / Facebook Catalog.
     """
     db = get_database()
-    products = list(db["products"].find({}))
+    products = list(db["products"].find(PUBLIC_PRODUCT_QUERY))
 
     output = io.StringIO()
     writer = csv.writer(output)

@@ -1,7 +1,23 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /seller/
 Disallow: /user/
 Disallow: /checkout
 
+User-agent: Googlebot
+Allow: /
+Disallow: /admin/
+Disallow: /seller/
+Disallow: /user/
+Disallow: /checkout
+
+User-agent: AdsBot-Google
+Allow: /
+
+User-agent: Google-InspectionTool
+Allow: /
+
 Sitemap: https://naripehnawa.com/sitemap.xml
+Sitemap: https://naripehnawa.com/google-product-feed.xml
+

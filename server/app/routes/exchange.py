@@ -23,6 +23,7 @@ from app.database.schemas.return_refund import ExchangeAdminAction, ExchangeCrea
 from app.security import get_current_user, require_admin
 from app.services.inventory_service import InventoryService, StockLineItem
 from app.services.notification_service import NotificationService
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/exchanges", tags=["Exchanges"])
 
@@ -112,8 +113,8 @@ def create_exchange_request(payload: ExchangeCreate, current_user: dict = Depend
         "reason": payload.reason,
         "comments": payload.comments,
         "status": "requested",
-        "created_at": datetime.now(),
-        "updated_at": datetime.now(),
+        "created_at": now_utc(),
+        "updated_at": now_utc(),
     }
     result = db["exchanges"].insert_one(doc)
     from app.services.referral_service import try_reverse_for_order
@@ -198,7 +199,7 @@ def perform_exchange_action(
             f"Expected one of: {sorted(allowed_from)}",
         )
 
-    update: dict = {"status": new_status, "updated_at": datetime.now()}
+    update: dict = {"status": new_status, "updated_at": now_utc()}
     if action.action == "reject":
         update["rejection_reason"] = action.reason or "Not specified"
     if action.reason:

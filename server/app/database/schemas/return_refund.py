@@ -3,6 +3,7 @@ from enum import Enum
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
+from app.utils.timezone import now_utc
 
 
 # ── Returns ────────────────────────────────────────────────────────────────
@@ -53,8 +54,8 @@ class ReturnRequest(BaseModel):
     admin_notes: Optional[str] = None
     rejection_reason: Optional[str] = None
     refund_id: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True
@@ -107,8 +108,8 @@ class ExchangeRequest(BaseModel):
     admin_notes: Optional[str] = None
     rejection_reason: Optional[str] = None
     new_awb: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True
@@ -144,8 +145,8 @@ class Refund(BaseModel):
     status: RefundStatus = RefundStatus.INITIATED
     attempts: int = 0
     error: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True
@@ -174,8 +175,8 @@ class CancellationRequest(BaseModel):
     status: CancellationStatus = CancellationStatus.REQUESTED
     admin_notes: Optional[str] = None
     refund_id: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now_utc)
+    updated_at: datetime = Field(default_factory=now_utc)
 
     class Config:
         populate_by_name = True

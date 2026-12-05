@@ -1,8 +1,9 @@
 import time
+import json
 import asyncio
 import logging
 from functools import wraps
-from typing import Optional, Dict, Tuple, Any
+from typing import Optional, Dict, Tuple, Any, List, Set
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
@@ -14,11 +15,58 @@ logger.setLevel(logging.INFO)
 # Key: request_path_with_query_params
 # Value: (cached_data, expiry_timestamp)
 _cache_store: Dict[str, Tuple[Any, float]] = {}
+_cache_version: int = int(time.time() * 1000)
+_cache_subscribers: Set[Tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
 
-def clear_api_cache():
-    """Clear all cached API responses (called when admin modifies catalog data)"""
-    _cache_store.clear()
-    logger.info("API Cache cleared successfully")
+
+def get_cache_version() -> int:
+    return _cache_version
+
+
+def subscribe_cache_events() -> Tuple[asyncio.AbstractEventLoop, asyncio.Queue]:
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue(maxsize=32)
+    entry = (loop, q)
+    _cache_subscribers.add(entry)
+    return entry
+
+
+def unsubscribe_cache_events(entry: Tuple[asyncio.AbstractEventLoop, asyncio.Queue]):
+    _cache_subscribers.discard(entry)
+
+
+def clear_api_cache(scopes: Optional[List[str]] = None):
+    """
+    Invalidate cached API responses (targeted by scope prefixes or full clear)
+    and broadcast a real-time cache invalidation event to connected storefronts.
+    """
+    global _cache_version
+    if not scopes:
+        _cache_store.clear()
+    else:
+        norm_scopes = [f"/{s.strip('/')}" for s in scopes if s]
+        keys_to_delete = [
+            k for k in list(_cache_store.keys())
+            if any(k.startswith(prefix) for prefix in norm_scopes)
+        ]
+        for k in keys_to_delete:
+            _cache_store.pop(k, None)
+
+    _cache_version = int(time.time() * 1000)
+    payload = json.dumps({"version": _cache_version, "scopes": scopes or ["all"]})
+    for loop, q in list(_cache_subscribers):
+        try:
+            def _put(queue=q, msg=payload):
+                if queue.full():
+                    try:
+                        queue.get_nowait()
+                    except Exception:
+                        pass
+                queue.put_nowait(msg)
+            loop.call_soon_threadsafe(_put)
+        except Exception:
+            pass
+    logger.info("API Cache cleared (scopes=%s, version=%s)", scopes or ["all"], _cache_version)
 
 def cache_response(expire_seconds: int = 300):
     """
@@ -58,8 +106,11 @@ def cache_response(expire_seconds: int = 300):
                 cached_data, expiry = _cache_store[cache_key]
                 if now < expiry:
                     logger.debug("Cache hit for: %s", cache_key)
-                    # Add X-Cache header to signify cache hit
-                    headers = {"X-Cache": "HIT"}
+                    headers = {
+                        "X-Cache": "HIT",
+                        "X-Cache-Version": str(_cache_version),
+                        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+                    }
                     return JSONResponse(content=cached_data, headers=headers)
             
             # Execute the original endpoint function

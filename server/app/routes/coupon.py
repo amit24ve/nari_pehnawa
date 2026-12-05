@@ -4,6 +4,7 @@ from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.database import get_database
+from app.utils.timezone import now_utc
 from app.database.schemas.coupon import (
     Coupon,
     CouponCreate,
@@ -81,8 +82,8 @@ def create_coupon(coupon: CouponCreate, current_user: dict = Depends(require_adm
         coupon_data = coupon.model_dump()
         coupon_data["code"] = code_norm
         coupon_data["times_used"] = 0
-        coupon_data["created_at"] = datetime.now()
-        coupon_data["updated_at"] = datetime.now()
+        coupon_data["created_at"] = now_utc()
+        coupon_data["updated_at"] = now_utc()
         result = coupons_collection.insert_one(coupon_data)
         coupon_data["_id"] = str(result.inserted_id)
         return coupon_data
@@ -139,7 +140,7 @@ def update_coupon(
         update_data = {k: v for k, v in coupon.model_dump().items() if v is not None}
         if not update_data:
             raise HTTPException(status_code=400, detail="No fields to update")
-        update_data["updated_at"] = datetime.now()
+        update_data["updated_at"] = now_utc()
 
         result = coupons_collection.find_one_and_update(
             {"_id": ObjectId(coupon_id)},

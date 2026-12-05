@@ -21,6 +21,7 @@ import {
   Check
 } from "lucide-react";
 import { resolveImageUrl } from "../utils/imageUrl";
+import { getIndianYear } from "../utils/dateTime";
 
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -663,7 +664,7 @@ const OwnerPage = () => {
           </div>
 
           <div className="md:text-right text-gray-400 space-y-1">
-            <p>&copy; {new Date().getFullYear()} Nari Pehnawa. All Rights Reserved.</p>
+            <p>&copy; {getIndianYear()} Nari Pehnawa. All Rights Reserved.</p>
             <p className="text-[11px] text-gray-500">Timeless Indian Heritage • Handcrafted with devotion in Uttar Pradesh.</p>
           </div>
         </div>

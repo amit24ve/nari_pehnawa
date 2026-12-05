@@ -7,6 +7,7 @@ from app.security import get_current_user
 from bson import ObjectId
 from datetime import datetime
 from app.utils.cache import clear_api_cache
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/wishlist", tags=["Wishlist"])
 
@@ -83,7 +84,7 @@ def merge_wishlist(request: MergeWishlistRequest, current_user: dict = Depends(g
                 wishlist_collection.insert_one({
                     "user_id": user_id,
                     "product_id": pid,
-                    "added_at": datetime.now().isoformat()
+                    "added_at": now_utc().isoformat()
                 })
                 # Increment product wishlist count
                 products_collection.update_one(
@@ -127,7 +128,7 @@ def add_to_wishlist(item: WishlistItemCreate, current_user: dict = Depends(get_c
         wishlist_data = {
             "user_id": user_id,
             "product_id": item.product_id,
-            "added_at": datetime.now().isoformat()
+            "added_at": now_utc().isoformat()
         }
         
         result = wishlist_collection.insert_one(wishlist_data)

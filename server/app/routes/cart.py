@@ -5,6 +5,7 @@ from app.database import get_database
 from app.security import get_current_user
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from app.utils.timezone import now_utc
 
 router = APIRouter(prefix="/cart", tags=["Cart"])
 
@@ -64,7 +65,7 @@ def merge_cart(request: MergeCartRequest, current_user: dict = Depends(get_curre
             "size": guest_item.size,
             "color": guest_item.color or "",
             "quantity": max(1, guest_item.quantity),
-            "added_at": datetime.now().isoformat()
+            "added_at": now_utc().isoformat()
         }
 
         found = False
@@ -82,7 +83,7 @@ def merge_cart(request: MergeCartRequest, current_user: dict = Depends(get_curre
 
     carts.update_one(
         {"user_id": user_id},
-        {"$set": {"items": user_items, "updated_at": datetime.now().isoformat()}},
+        {"$set": {"items": user_items, "updated_at": now_utc().isoformat()}},
         upsert=True
     )
 
@@ -107,7 +108,7 @@ def add_to_cart(item: AddToCartRequest, current_user: dict = Depends(get_current
         "quantity": max(1, item.quantity),
         "deal_text": item.deal_text,
         "offer_type": item.offer_type,
-        "added_at": datetime.now().isoformat(),
+        "added_at": now_utc().isoformat(),
     }
 
     cart = carts.find_one({"user_id": user_id})
@@ -116,7 +117,7 @@ def add_to_cart(item: AddToCartRequest, current_user: dict = Depends(get_current
         cart_data = {
             "user_id": user_id,
             "items": [new_item],
-            "updated_at": datetime.now().isoformat(),
+            "updated_at": now_utc().isoformat(),
         }
         result = carts.insert_one(cart_data)
         cart_data["_id"] = str(result.inserted_id)
@@ -140,7 +141,7 @@ def add_to_cart(item: AddToCartRequest, current_user: dict = Depends(get_current
 
     carts.update_one(
         {"user_id": user_id},
-        {"$set": {"items": items, "updated_at": datetime.now().isoformat()}},
+        {"$set": {"items": items, "updated_at": now_utc().isoformat()}},
     )
     updated = carts.find_one({"user_id": user_id})
     return _serialize_cart(updated)
@@ -178,7 +179,7 @@ def update_cart_item(
 
     carts.update_one(
         {"user_id": user_id},
-        {"$set": {"items": items, "updated_at": datetime.now().isoformat()}},
+        {"$set": {"items": items, "updated_at": now_utc().isoformat()}},
     )
     updated = carts.find_one({"user_id": user_id})
     return _serialize_cart(updated)
@@ -208,7 +209,7 @@ def remove_cart_item(
 
     carts.update_one(
         {"user_id": user_id},
-        {"$set": {"items": new_items, "updated_at": datetime.now().isoformat()}},
+        {"$set": {"items": new_items, "updated_at": now_utc().isoformat()}},
     )
     return {"message": "Item removed", "items_count": len(new_items)}
 
@@ -220,7 +221,7 @@ def clear_cart(current_user: dict = Depends(get_current_user)):
     user_id = current_user.get("id")
     db["carts"].update_one(
         {"user_id": user_id},
-        {"$set": {"items": [], "updated_at": datetime.now().isoformat()}},
+        {"$set": {"items": [], "updated_at": now_utc().isoformat()}},
         upsert=True,
     )
     return {"message": "Cart cleared successfully"}

@@ -23,6 +23,7 @@ import {
     Megaphone,
     Share2,
     Crown,
+    Warehouse,
     Image as ImageIcon,
 } from "lucide-react";
 import logoImg from "../assets/logo.png";
@@ -66,16 +67,10 @@ const AdminLayout = () => {
         return "AD";
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
         try {
-            logout();
-        } catch (e) {
-            try {
-                localStorage.clear();
-                sessionStorage.clear();
-            } catch (_) {}
-            window.location.replace("/");
-        }
+            await logout();
+        } catch (_) {}
     };
 
     const closeMobileMenu = () => {
@@ -154,6 +149,9 @@ const AdminLayout = () => {
                     </NavItem>
                     <NavItem to="/admin/sellers" icon={Store}>
                         Sellers & Vendors
+                    </NavItem>
+                    <NavItem to="/admin/warehouses" icon={Warehouse}>
+                        Warehouses
                     </NavItem>
                     <NavItem to="/admin/owner" icon={Crown}>
                         Owner Profile
@@ -462,6 +460,13 @@ const AdminLayout = () => {
                                     onClick={closeMobileMenu}
                                 >
                                     Sellers & Vendors
+                                </NavItem>
+                                <NavItem
+                                    to="/admin/warehouses"
+                                    icon={Warehouse}
+                                    onClick={closeMobileMenu}
+                                >
+                                    Warehouses
                                 </NavItem>
                                 <NavItem
                                     to="/admin/owner"

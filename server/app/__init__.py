@@ -1,11 +1,14 @@
 from pathlib import Path
+import asyncio
+import json
 import logging
 import threading
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from app.range_static import RangeStaticFiles
+from app.utils.cache import get_cache_version, subscribe_cache_events, unsubscribe_cache_events
 
 from app.api.shipping import router as shipping_router
 from app.database import close_database_connection, connect_to_database
@@ -43,6 +46,7 @@ from app.routes.seo import router as seo_router
 from app.routes.seller import router as seller_router
 from app.routes.advertisement import router as advertisement_router
 from app.routes.owner import router as owner_router
+from app.routes.warehouse import router as warehouse_router
 
 app = FastAPI(
     title="Nari Pehnawa API",
@@ -53,13 +57,49 @@ app = FastAPI(
     openapi_url="/openapi.json",
 )
 
+ALLOWED_CORS_ORIGINS = [
+    "https://naripehnawa.com",
+    "https://www.naripehnawa.com",
+    "https://naripehnawa.com:7100",
+    "https://www.naripehnawa.com:7100",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*", "https://naripehnawa.com:7100", "https://www.naripehnawa.com:7100"],
+    allow_origins=ALLOWED_CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "Accept",
+        "Origin",
+        "X-Requested-With",
+        "Cache-Control",
+        "Pragma",
+    ],
+    expose_headers=["Content-Disposition", "X-Cache-Version"],
+    max_age=86400,
 )
+
+
+@app.exception_handler(Exception)
+async def global_cors_exception_handler(request: Request, exc: Exception):
+    logging.exception(f"Unhandled exception on {request.method} {request.url.path}: {exc}")
+    headers = {}
+    origin = request.headers.get("origin")
+    if origin in ALLOWED_CORS_ORIGINS:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error. Please try again."},
+        headers=headers,
+    )
 
 connect_to_database()
 
@@ -101,6 +141,42 @@ def root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy"}
+
+
+@app.get("/cache/version")
+def cache_version():
+    return {"version": get_cache_version()}
+
+
+@app.get("/cache/events")
+async def cache_events(request: Request):
+    """Server-Sent Events stream for instant frontend cache invalidation."""
+    entry = subscribe_cache_events()
+    _, queue = entry
+
+    async def event_stream():
+        try:
+            yield f"data: {json.dumps({'version': get_cache_version(), 'scopes': ['init']})}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(queue.get(), timeout=25.0)
+                    yield f"data: {msg}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            unsubscribe_cache_events(entry)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.get("/redoc", response_class=HTMLResponse, include_in_schema=False)
@@ -155,6 +231,7 @@ app.include_router(seo_router)
 app.include_router(seller_router)
 app.include_router(advertisement_router)
 app.include_router(owner_router)
+app.include_router(warehouse_router)
 
 # Serve uploaded images as static files
 Path("uploads").mkdir(exist_ok=True)
