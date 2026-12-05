@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { formatIndianDate } from "../utils/dateTime";
+import SizePricingMatrix from "./SizePricingMatrix";
 import {
     X,
     Plus,
@@ -110,6 +111,9 @@ const Products = () => {
     const [dealSuccessMsg, setDealSuccessMsg] = useState("");
     const [dealToast, setDealToast] = useState(null);
     const [filterOnlyDeals, setFilterOnlyDeals] = useState(false);
+    const [filterStockStatus, setFilterStockStatus] = useState("all"); // "all" | "in_stock" | "out_of_stock" | "low_stock"
+    const [filterSize, setFilterSize] = useState("all");
+    const [filterColor, setFilterColor] = useState("all");
 
     // Pagination state
     const [currentPage, setCurrentPage] = useState(1);
@@ -239,6 +243,8 @@ const Products = () => {
         delivery_charge: "",
         pickup_location: "",
         size_stock: { "S": 0, "M": 0, "L": 0, "XL": 0 },
+        size_pricing: {},
+        variants: [],
         warehouse_stock: {},
         warehouse_size_stock: {},
         is_returnable: true,
@@ -451,6 +457,8 @@ const Products = () => {
             color_variants: [],
             active_color_idx: 0,
             size_stock: { "S": 0, "M": 0, "L": 0, "XL": 0 },
+            size_pricing: {},
+            variants: [],
             stock: "0"
         });
         setShowAddModal(true);
@@ -999,6 +1007,8 @@ const Products = () => {
                 in_stock: totalStock > 0,
                 sizes: parsedSizes.length > 0 ? parsedSizes : ["Free Size"],
                 size_stock: finalSizeStock,
+                size_pricing: formData.size_pricing || {},
+                variants: Array.isArray(formData.variants) ? formData.variants : [],
                 colors: finalColors,
                 fabric: formData.fabric || null,
                 pattern: formData.pattern || null,
@@ -1468,6 +1478,8 @@ const Products = () => {
             sku: product.sku || "",
             sizes: parsedSizes.join(","),
             size_stock: initialSizeStock,
+            size_pricing: product.size_pricing || {},
+            variants: Array.isArray(product.variants) ? product.variants : [],
             colors: Array.isArray(product.colors) ? product.colors.join(",") : (product.colors || ""),
             fabric: product.fabric || "",
             brand: product.brand || "Nari Pehnawa",
@@ -1659,6 +1671,21 @@ const Products = () => {
 
         if (!matchesDepartment || !matchesCategory) return false;
         if (filterOnlyDeals && !product.deal_text && !product.on_sale && product.offer_type !== "megasale") return false;
+        const stNum = parseInt(product.stock ?? product.stock_quantity ?? 0, 10) || 0;
+        if (filterStockStatus === "in_stock" && stNum <= 0) return false;
+        if (filterStockStatus === "out_of_stock" && stNum > 0) return false;
+        if (filterStockStatus === "low_stock" && (stNum <= 0 || stNum > 5)) return false;
+        if (filterSize !== "all") {
+            const pSizes = Array.isArray(product.sizes) ? product.sizes : String(product.sizes || "").split(",").map(s => s.trim());
+            if (!pSizes.some(s => s.toLowerCase() === filterSize.toLowerCase())) return false;
+        }
+        if (filterColor !== "all") {
+            const pCols = [
+                ...(Array.isArray(product.colors) ? product.colors : []),
+                ...((product.color_variants || []).map(cv => cv.color_name)),
+            ];
+            if (!pCols.some(c => String(c || "").toLowerCase() === filterColor.toLowerCase())) return false;
+        }
         if (!q) return true;
 
         const matchesSearch = 
@@ -2041,6 +2068,50 @@ const Products = () => {
                                 </button>
                             );
                         })()}
+                        <select
+                            value={filterStockStatus}
+                            onChange={(e) => { setFilterStockStatus(e.target.value); setCurrentPage(1); }}
+                            className="bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                            <option value="all">Stock: All</option>
+                            <option value="in_stock">In Stock</option>
+                            <option value="low_stock">Low Stock (≤5)</option>
+                            <option value="out_of_stock">Out of Stock</option>
+                        </select>
+                        <select
+                            value={filterSize}
+                            onChange={(e) => { setFilterSize(e.target.value); setCurrentPage(1); }}
+                            className="bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 cursor-pointer"
+                        >
+                            <option value="all">Size: All</option>
+                            {["XS", "S", "M", "L", "XL", "XXL", "3XL"].map(sz => (
+                                <option key={sz} value={sz}>{sz}</option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            onClick={async () => {
+                                try {
+                                    const res = await fetch(`${API_BASE_URL}/products/variants/export-csv`, {
+                                        headers: { Authorization: `Bearer ${getAuthToken()}` },
+                                    });
+                                    if (!res.ok) throw new Error("Export failed");
+                                    const blob = await res.blob();
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement("a");
+                                    a.href = url;
+                                    a.download = "nari_pehnawa_variant_inventory.csv";
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                } catch (err) {
+                                    alert(err.message || "Failed to export CSV");
+                                }
+                            }}
+                            className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <Download className="w-3.5 h-3.5 text-cyan-700" />
+                            <span>Variant CSV</span>
+                        </button>
                         {(departmentsList.length > 0 ? departmentsList : availableDepartments.map(d => ({ name: d, icon: "" }))).map((dept) => {
                             const deptName = dept.name || dept;
                             const count = products.filter((p) => {
@@ -3640,6 +3711,31 @@ const Products = () => {
                                                             </div>
                                                         );
                                                     })}
+                                                </div>
+
+                                                {/* Size-Wise Pricing & Color+Size Variant Matrix */}
+                                                <div className="pt-3 border-t border-slate-200">
+                                                    <SizePricingMatrix
+                                                        sizes={parsedSizeList}
+                                                        colorVariants={formData.color_variants || []}
+                                                        basePrice={formData.price}
+                                                        baseOriginalPrice={formData.original_price}
+                                                        baseSku={formData.sku}
+                                                        sizePricing={formData.size_pricing || {}}
+                                                        sizeStock={formData.size_stock || {}}
+                                                        variants={formData.variants || []}
+                                                        onChange={({ variants, size_pricing, size_stock, color_variants }) => {
+                                                            const total = Object.values(size_stock || {}).reduce((a, b) => a + Number(b || 0), 0);
+                                                            setFormData((prev) => ({
+                                                                ...prev,
+                                                                variants,
+                                                                size_pricing,
+                                                                size_stock,
+                                                                color_variants,
+                                                                stock: total.toString(),
+                                                            }));
+                                                        }}
+                                                    />
                                                 </div>
 
                                                 {/* Cross-Variant Stock Summary Matrix Table */}

@@ -63,8 +63,18 @@ def _stock_items_from_order(order: dict) -> list[StockLineItem]:
         pid = item.get("product_id")
         qty = int(item.get("quantity") or 1)
         sz = item.get("size")
+        col = item.get("color")
+        vid = item.get("variant_id")
         if pid:
-            result.append(StockLineItem(product_id=str(pid), quantity=qty, size=sz))
+            result.append(
+                StockLineItem(
+                    product_id=str(pid),
+                    quantity=qty,
+                    size=sz,
+                    color=str(col) if col else None,
+                    variant_id=str(vid) if vid else None,
+                )
+            )
     return result
 
 

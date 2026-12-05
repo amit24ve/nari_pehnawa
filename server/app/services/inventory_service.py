@@ -45,6 +45,8 @@ class StockLineItem:
     product_id: str
     quantity: int
     size: Optional[str] = None
+    color: Optional[str] = None
+    variant_id: Optional[str] = None
 
 
 class InventoryService:
@@ -91,19 +93,59 @@ class InventoryService:
 
     # ── public API ────────────────────────────────────────────────────────
 
-    def get_available_stock(self, product_id: str, size: Optional[str] = None) -> int:
+    def get_available_stock(
+        self,
+        product_id: str,
+        size: Optional[str] = None,
+        color: Optional[str] = None,
+        variant_id: Optional[str] = None,
+    ) -> int:
         product = self.products.find_one(
-            {"_id": self._to_oid(product_id)}, {"stock_quantity": 1, "size_stock": 1}
+            {"_id": self._to_oid(product_id)},
+            {"stock_quantity": 1, "stock": 1, "size_stock": 1, "variants": 1, "color_variants": 1},
         )
         if not product:
             raise ValueError(f"Product not found: {product_id}")
+
+        sz_low = str(size or "").strip().lower()
+        col_low = str(color or "").strip().lower()
+        vid_clean = str(variant_id or "").strip()
+
+        variants = product.get("variants")
+        if isinstance(variants, list) and variants and (sz_low or col_low or vid_clean):
+            matched = None
+            if vid_clean:
+                matched = next((v for v in variants if isinstance(v, dict) and str(v.get("variant_id") or "") == vid_clean), None)
+            if not matched:
+                matched = next(
+                    (
+                        v for v in variants
+                        if isinstance(v, dict)
+                        and (not sz_low or str(v.get("size") or "").strip().lower() == sz_low)
+                        and (not col_low or str(v.get("color") or v.get("color_name") or "").strip().lower() == col_low)
+                    ),
+                    None,
+                )
+            if matched:
+                if matched.get("is_active") is False:
+                    return 0
+                return int(matched.get("stock") or 0)
+
+        color_variants = product.get("color_variants")
+        if isinstance(color_variants, list) and col_low and sz_low:
+            cv = next((c for c in color_variants if isinstance(c, dict) and str(c.get("color_name") or "").strip().lower() == col_low), None)
+            if cv and isinstance(cv.get("size_stock"), dict):
+                for k, v in cv["size_stock"].items():
+                    if str(k).strip().lower() == sz_low:
+                        return int(v or 0)
+
         size_stock = product.get("size_stock")
         if size and isinstance(size_stock, dict):
             clean_size = str(size).strip().upper()
             for k, v in size_stock.items():
                 if str(k).strip().upper() == clean_size:
                     return int(v or 0)
-        return int(product.get("stock_quantity", 0) or 0)
+        return int(product.get("stock_quantity") if product.get("stock_quantity") is not None else (product.get("stock") or 0))
 
     def check_availability(self, items: list[StockLineItem]) -> list[str]:
         """Returns a list of human-readable error strings for any item that
@@ -112,32 +154,129 @@ class InventoryService:
         errors: list[str] = []
         for item in items:
             try:
-                available = self.get_available_stock(item.product_id, size=item.size)
+                available = self.get_available_stock(
+                    item.product_id,
+                    size=item.size,
+                    color=item.color,
+                    variant_id=item.variant_id,
+                )
             except ValueError as exc:
                 errors.append(str(exc))
                 continue
             if available < item.quantity:
+                col_str = f" ({item.color})" if item.color else ""
                 sz_str = f" in size {item.size}" if item.size else ""
                 errors.append(
-                    f"Only {available} unit(s) left{sz_str} for product {item.product_id} "
+                    f"Only {available} unit(s) left{col_str}{sz_str} for product {item.product_id} "
                     f"(requested {item.quantity})"
                 )
         return errors
 
     def reduce_stock(
-        self, product_id: str, quantity: int, order_id: Optional[str] = None, size: Optional[str] = None
+        self,
+        product_id: str,
+        quantity: int,
+        order_id: Optional[str] = None,
+        size: Optional[str] = None,
+        color: Optional[str] = None,
+        variant_id: Optional[str] = None,
     ) -> int:
         """
-        Atomically deducts `quantity` from stock_quantity (and size_stock.<size> if size provided)
-        using find_one_and_update with a $gte guard to prevent overselling under concurrency.
+        Atomically deducts `quantity` from the exact matching variant (color + size / variant_id),
+        or `size_stock.<size>`, or `stock_quantity` using `find_one_and_update` with a `$gte` guard.
+        Never deducts stock from other sizes or colors.
         """
         if quantity <= 0:
             raise ValueError("Quantity must be positive")
 
         oid = self._to_oid(product_id)
-        product = self.products.find_one({"_id": oid}, {"size_stock": 1, "stock_quantity": 1, "variants": 1})
+        product = self.products.find_one(
+            {"_id": oid},
+            {"size_stock": 1, "stock_quantity": 1, "stock": 1, "variants": 1, "color_variants": 1},
+        )
         if not product:
             raise ValueError(f"Product not found: {product_id}")
+
+        sz_low = str(size or "").strip().lower()
+        col_low = str(color or "").strip().lower()
+        vid_clean = str(variant_id or "").strip()
+        current_stock = int(product.get("stock_quantity") if product.get("stock_quantity") is not None else (product.get("stock") or 0))
+
+        variants = product.get("variants")
+        matched_var_idx = None
+        if isinstance(variants, list) and variants and (sz_low or col_low or vid_clean):
+            for idx, v in enumerate(variants):
+                if not isinstance(v, dict):
+                    continue
+                if vid_clean and str(v.get("variant_id") or "") == vid_clean:
+                    matched_var_idx = idx
+                    break
+                v_sz = str(v.get("size") or "").strip().lower()
+                v_col = str(v.get("color") or v.get("color_name") or "").strip().lower()
+                if (not sz_low or v_sz == sz_low) and (not col_low or v_col == col_low):
+                    matched_var_idx = idx
+                    break
+
+        if matched_var_idx is not None:
+            target_v = variants[matched_var_idx]
+            target_vid = target_v.get("variant_id")
+            if target_vid:
+                elem_query = {"_id": oid, "variants": {"$elemMatch": {"variant_id": target_vid, "stock": {"$gte": quantity}}}}
+                elem_inc = {"variants.$.stock": -quantity, "stock_quantity": -quantity, "stock": -quantity}
+            else:
+                elem_query = {"_id": oid, f"variants.{matched_var_idx}.stock": {"$gte": quantity}}
+                elem_inc = {f"variants.{matched_var_idx}.stock": -quantity, "stock_quantity": -quantity, "stock": -quantity}
+
+            updated_doc = self.products.find_one_and_update(
+                elem_query,
+                {"$inc": elem_inc, "$set": {"updated_at": now_utc()}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if not updated_doc:
+                raise InsufficientStockError(product_id, quantity, int(target_v.get("stock") or 0))
+
+            new_variants = updated_doc.get("variants") or []
+            recomputed_sizes = {}
+            new_total_stock = 0
+            for v in new_variants:
+                if not isinstance(v, dict):
+                    continue
+                st = max(0, int(v.get("stock") or 0))
+                if v.get("is_active") is not False:
+                    new_total_stock += st
+                    if v.get("size"):
+                        recomputed_sizes[v["size"]] = recomputed_sizes.get(v["size"], 0) + st
+
+            set_payload = {
+                "size_stock": recomputed_sizes or updated_doc.get("size_stock") or {},
+                "stock": new_total_stock,
+                "stock_quantity": new_total_stock,
+                "in_stock": new_total_stock > 0,
+            }
+            if col_low and sz_low and isinstance(updated_doc.get("color_variants"), list):
+                cvs = []
+                for cv in updated_doc["color_variants"]:
+                    cv_c = dict(cv)
+                    if str(cv_c.get("color_name") or "").strip().lower() == col_low and isinstance(cv_c.get("size_stock"), dict):
+                        ss_c = dict(cv_c["size_stock"])
+                        for k in list(ss_c.keys()):
+                            if str(k).strip().lower() == sz_low:
+                                ss_c[k] = max(0, int(ss_c[k] or 0) - quantity)
+                        cv_c["size_stock"] = ss_c
+                    cvs.append(cv_c)
+                set_payload["color_variants"] = cvs
+            self.products.update_one({"_id": oid}, {"$set": set_payload})
+
+            self._log(
+                product_id,
+                "reduce",
+                -quantity,
+                stock_before=current_stock,
+                stock_after=new_total_stock,
+                order_id=order_id,
+                reason=f"variant={target_v.get('color') or ''}/{target_v.get('size') or ''}",
+            )
+            return new_total_stock
 
         size_stock = dict(product.get("size_stock") or {})
         matched_size_key = None
@@ -236,14 +375,67 @@ class InventoryService:
         order_id: Optional[str] = None,
         reason: str = "Order cancelled",
         size: Optional[str] = None,
+        color: Optional[str] = None,
+        variant_id: Optional[str] = None,
     ) -> int:
         """
-        Adds `quantity` back to stock_quantity and size_stock.<size>.
+        Adds `quantity` back to the exact matching variant (or size_stock.<size> / stock_quantity).
         """
         oid = self._to_oid(product_id)
         product = self.products.find_one({"_id": oid})
         if not product:
             raise ValueError(f"Product not found: {product_id}")
+
+        sz_low = str(size or "").strip().lower()
+        col_low = str(color or "").strip().lower()
+        vid_clean = str(variant_id or "").strip()
+        current_stock = int(product.get("stock_quantity") if product.get("stock_quantity") is not None else (product.get("stock") or 0))
+
+        variants = product.get("variants")
+        matched_var_idx = None
+        if isinstance(variants, list) and variants and (sz_low or col_low or vid_clean):
+            for idx, v in enumerate(variants):
+                if not isinstance(v, dict):
+                    continue
+                if vid_clean and str(v.get("variant_id") or "") == vid_clean:
+                    matched_var_idx = idx
+                    break
+                v_sz = str(v.get("size") or "").strip().lower()
+                v_col = str(v.get("color") or v.get("color_name") or "").strip().lower()
+                if (not sz_low or v_sz == sz_low) and (not col_low or v_col == col_low):
+                    matched_var_idx = idx
+                    break
+
+        if matched_var_idx is not None:
+            new_variants = [dict(v) for v in variants]
+            new_variants[matched_var_idx]["stock"] = max(0, int(new_variants[matched_var_idx].get("stock") or 0)) + quantity
+            recomputed_sizes = {}
+            new_total_stock = 0
+            for v in new_variants:
+                st = max(0, int(v.get("stock") or 0))
+                if v.get("is_active") is not False:
+                    new_total_stock += st
+                    if v.get("size"):
+                        recomputed_sizes[v["size"]] = recomputed_sizes.get(v["size"], 0) + st
+            set_payload = {
+                "variants": new_variants,
+                "size_stock": recomputed_sizes or product.get("size_stock") or {},
+                "stock": new_total_stock,
+                "stock_quantity": new_total_stock,
+                "in_stock": new_total_stock > 0,
+                "updated_at": now_utc(),
+            }
+            self.products.update_one({"_id": oid}, {"$set": set_payload})
+            self._log(
+                product_id,
+                "restore",
+                quantity,
+                stock_before=current_stock,
+                stock_after=new_total_stock,
+                order_id=order_id,
+                reason=reason,
+            )
+            return new_total_stock
 
         size_stock = dict(product.get("size_stock") or {})
         matched_size_key = None
@@ -315,7 +507,14 @@ class InventoryService:
         applied: list[StockLineItem] = []
         try:
             for item in items:
-                self.reduce_stock(item.product_id, item.quantity, order_id=order_id, size=item.size)
+                self.reduce_stock(
+                    item.product_id,
+                    item.quantity,
+                    order_id=order_id,
+                    size=item.size,
+                    color=item.color,
+                    variant_id=item.variant_id,
+                )
                 applied.append(item)
         except InsufficientStockError:
             for done in applied:
@@ -325,6 +524,8 @@ class InventoryService:
                     order_id=order_id,
                     reason="Rollback: order failed due to insufficient stock on another item",
                     size=done.size,
+                    color=done.color,
+                    variant_id=done.variant_id,
                 )
             raise
 
@@ -337,7 +538,15 @@ class InventoryService:
         whole restore."""
         for item in items:
             try:
-                self.restore_stock(item.product_id, item.quantity, order_id=order_id, reason=reason, size=item.size)
+                self.restore_stock(
+                    item.product_id,
+                    item.quantity,
+                    order_id=order_id,
+                    reason=reason,
+                    size=item.size,
+                    color=item.color,
+                    variant_id=item.variant_id,
+                )
             except ValueError:
                 continue
 

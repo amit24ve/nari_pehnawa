@@ -190,36 +190,6 @@ const ProductPage = () => {
     (searchParams.get("sale") === "1" || searchParams.get("sale") === "mega" || searchParams.get("from") === "sale")
   );
 
-  // Match size/color-level variant pricing when available
-  const activePricingVariant = useMemo(() => {
-    if (!product) return null;
-    if (Array.isArray(product.variants) && product.variants.length > 0) {
-      const exact = product.variants.find(
-        (v) =>
-          (!selectedSize || v.size === selectedSize) &&
-          (!selectedColor || !v.color || v.color.toLowerCase() === selectedColor.toLowerCase())
-      );
-      if (exact) return exact;
-      if (selectedSize) {
-        const bySize = product.variants.find((v) => v.size === selectedSize);
-        if (bySize) return bySize;
-      }
-    }
-    if (selectedSize && product.size_pricing && product.size_pricing[selectedSize]) {
-      return product.size_pricing[selectedSize];
-    }
-    return null;
-  }, [product, selectedSize, selectedColor]);
-
-  // Pricing: When in sale mode use mega_sale_price, otherwise use variant/size price or standard catalog price
-  const baseCatalogPrice = Number(activePricingVariant?.selling_price || product?.price || product?.mega_sale_price || 0);
-  const currentPrice = isSaleMode
-    ? (Number(product?.mega_sale_price) || baseCatalogPrice)
-    : baseCatalogPrice;
-  const currentMRP = isSaleMode
-    ? (Number(activePricingVariant?.mrp || product?.original_price) || Math.round(currentPrice * 1.5))
-    : (Number(activePricingVariant?.mrp || product?.original_price) || 0);
-
   // Selected variant for the currently selected color
   const activeVariant = useMemo(() => {
     if (!product?.color_variants || product.color_variants.length === 0) return null;
@@ -229,6 +199,65 @@ const ProductPage = () => {
       ) || product.color_variants[0]
     );
   }, [product?.color_variants, selectedColor]);
+
+  // Match size/color-level variant pricing when available
+  const activePricingVariant = useMemo(() => {
+    if (!product) return null;
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      const exact = product.variants.find(
+        (v) =>
+          (!selectedSize || String(v.size || "").toLowerCase() === String(selectedSize).toLowerCase()) &&
+          (!selectedColor || !v.color || v.color.toLowerCase() === selectedColor.toLowerCase())
+      );
+      if (exact) return exact;
+      if (selectedSize) {
+        const bySize = product.variants.find((v) => String(v.size || "").toLowerCase() === String(selectedSize).toLowerCase());
+        if (bySize) return bySize;
+      }
+    }
+    if (selectedSize && activeVariant?.size_pricing?.[selectedSize]) {
+      return activeVariant.size_pricing[selectedSize];
+    }
+    if (selectedSize && product.size_pricing && product.size_pricing[selectedSize]) {
+      return product.size_pricing[selectedSize];
+    }
+    return null;
+  }, [product, activeVariant, selectedSize, selectedColor]);
+
+  // Price range across sizes/variants (when no size is selected or sizes have varying prices)
+  const priceRange = useMemo(() => {
+    if (!product) return { min: 0, max: 0, varies: false };
+    const vals = [];
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      product.variants.forEach((v) => {
+        if (v.is_active === false) return;
+        const p = Number(v.sale_price ?? v.selling_price ?? 0);
+        if (p > 0) vals.push(p);
+      });
+    } else if (product.size_pricing && typeof product.size_pricing === "object") {
+      Object.values(product.size_pricing).forEach((sp) => {
+        if (sp && sp.is_active !== false) {
+          const p = Number(sp.sale_price ?? sp.selling_price ?? 0);
+          if (p > 0) vals.push(p);
+        }
+      });
+    }
+    if (vals.length === 0) return { min: Number(product.price || 0), max: Number(product.price || 0), varies: false };
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    return { min, max, varies: max > min };
+  }, [product]);
+
+  // Pricing: When in sale mode use mega_sale_price, otherwise use variant/size price or standard catalog price
+  const baseCatalogPrice = Number(
+    activePricingVariant?.sale_price ?? activePricingVariant?.selling_price ?? product?.price ?? product?.mega_sale_price ?? 0
+  );
+  const currentPrice = isSaleMode
+    ? (Number(product?.mega_sale_price) || baseCatalogPrice)
+    : baseCatalogPrice;
+  const currentMRP = isSaleMode
+    ? (Number(activePricingVariant?.regular_price || activePricingVariant?.mrp || product?.original_price) || Math.round(currentPrice * 1.5))
+    : (Number(activePricingVariant?.regular_price || activePricingVariant?.mrp || product?.original_price) || 0);
 
   // Gallery images strictly belonging to this product / active color variant
   const images = useMemo(() => {
@@ -894,10 +923,16 @@ const ProductPage = () => {
         : null;
       const matchedVariant = product.color_variants?.find(v => v.color_name?.toLowerCase() === selectedColor?.toLowerCase());
       const variantImg = matchedVariant?.image || matchedVariant?.images?.[0] || product.image;
+      const resolvedSku = activePricingVariant?.sku || product.sku || "";
+      const resolvedVid = activePricingVariant?.variant_id || "";
       const ok = await addToCart({
         product_id: product.id,
         name: isSaleMode && dealLabel ? `${product.name} [${dealLabel}]` : product.name,
         price: currentPrice,
+        regular_price: currentMRP || currentPrice,
+        sale_price: currentPrice,
+        variant_id: resolvedVid,
+        sku: resolvedSku,
         image: variantImg,
         size: selectedSize,
         color: selectedColor || matchedVariant?.color_name || "",
@@ -931,6 +966,10 @@ const ProductPage = () => {
       name: isSaleMode && dealLabel ? `${product.name} [${dealLabel}]` : product.name,
       image: variantImg,
       price: currentPrice,
+      regular_price: currentMRP || currentPrice,
+      sale_price: currentPrice,
+      variant_id: activePricingVariant?.variant_id || "",
+      sku: activePricingVariant?.sku || product.sku || "",
       quantity,
       size: selectedSize || "",
       color: selectedColor || matchedVariant?.color_name || "",
@@ -1474,8 +1513,15 @@ const ProductPage = () => {
             <div className="py-2.5 border-y border-gray-100 space-y-2">
               <div className="flex items-baseline gap-3 flex-wrap">
                 <span className="text-3xl font-extrabold text-gray-900 font-mono">
-                  ₹{(currentPrice || 0).toLocaleString("en-IN")}
+                  {!selectedSize && priceRange.varies
+                    ? `₹${priceRange.min.toLocaleString("en-IN")} – ₹${priceRange.max.toLocaleString("en-IN")}`
+                    : `₹${(currentPrice || 0).toLocaleString("en-IN")}`}
                 </span>
+                {selectedSize && activePricingVariant?.sku && (
+                  <span className="text-[11px] font-mono text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
+                    SKU: {activePricingVariant.sku}
+                  </span>
+                )}
                 {currentMRP > currentPrice && (
                   <>
                     <span className="text-lg text-gray-400 line-through font-mono">

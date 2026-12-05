@@ -324,6 +324,8 @@ const CheckoutModal = ({
       quantity: item.quantity,
       size: item.size || "",
       color: item.color || "",
+      variant_id: item.variant_id || "",
+      sku: item.sku || "",
       price: item.price,
       total: item.price * item.quantity,
       on_sale: Boolean(item.on_sale || (item.discount && item.discount > 0)),

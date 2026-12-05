@@ -2064,21 +2064,32 @@ const Orders = () => {
                       <span className="text-[10px] text-[#0891b2]">SKU Inventory verified</span>
                     </div>
                     <div className="divide-y divide-slate-100">
-                      {selectedOrder.items.map((item, idx) => (
+                      {selectedOrder.items.map((item, idx) => {
+                        const unitP = Number(item.unit_price ?? item.price ?? 0);
+                        const discAmt = Number(item.discount ?? 0);
+                        const qty = Number(item.quantity ?? 1);
+                        const itemSubtotal = unitP * qty;
+                        const finalItemTotal = Math.max(0, Number(item.total ?? (itemSubtotal - discAmt * qty)));
+                        return (
                         <div key={idx} className="p-4 flex gap-4 bg-white items-start">
-                          <div className="w-16 h-16 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-center flex-shrink-0">
-                            <Package className="w-8 h-8 text-slate-300" />
+                          <div className="w-16 h-16 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                            {item.product_image || item.image ? (
+                              <img src={item.product_image || item.image} alt={item.product_name || item.name} className="w-full h-full object-cover" />
+                            ) : (
+                              <Package className="w-8 h-8 text-slate-300" />
+                            )}
                           </div>
                           <div className="flex-1 min-w-0 text-xs space-y-1">
-                            <h5 className="font-bold text-slate-800 text-sm truncate">{item.name}</h5>
+                            <h5 className="font-bold text-slate-800 text-sm truncate">{item.product_name || item.name}</h5>
                             <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-slate-500">
-                              <div><span className="text-slate-400">SKU:</span> <span className="font-mono text-slate-700">{item.sku}</span></div>
-                              <div><span className="text-slate-400">Brand:</span> <span className="text-slate-700">{item.brand}</span></div>
-                              <div><span className="text-slate-400">Color:</span> <span className="text-slate-700">{item.color}</span></div>
-                              <div><span className="text-slate-400">Size:</span> <span className="text-slate-700">{item.size}</span></div>
+                              <div><span className="text-slate-400">SKU:</span> <span className="font-mono text-slate-700">{item.sku || "N/A"}</span></div>
+                              <div><span className="text-slate-400">Brand:</span> <span className="text-slate-700">{item.brand || "Nari Pehnawa"}</span></div>
+                              <div><span className="text-slate-400">Color:</span> <span className="font-semibold text-slate-700">{item.color || "Standard"}</span></div>
+                              <div><span className="text-slate-400">Size:</span> <span className="font-semibold text-slate-700">{item.size || "Free Size"}</span></div>
                             </div>
-                            <div className="text-slate-400 text-[10px] pt-1">
-                              Qty: {item.quantity} • Price: ₹{item.price.toLocaleString()} (Tax: ₹{item.tax} • Discount: ₹{item.discount})
+                            <div className="text-slate-500 text-[11px] pt-1">
+                              Qty: <strong>{qty}</strong> • Unit Price: <strong className="font-mono">₹{unitP.toLocaleString("en-IN")}</strong> • Subtotal: <span className="font-mono">₹{itemSubtotal.toLocaleString("en-IN")}</span>
+                              {discAmt > 0 && ` • Discount: -₹${discAmt.toLocaleString("en-IN")}`}
                             </div>
                             {(item.seller_name || item.pickup_location) && (
                               <div className="pt-1 flex items-center gap-1.5 flex-wrap">
@@ -2096,10 +2107,13 @@ const Orders = () => {
                             )}
                           </div>
                           <div className="text-right flex-shrink-0 text-xs">
-                            <p className="font-mono font-bold text-slate-800 text-sm">₹{((item.price - item.discount) * item.quantity).toLocaleString()}</p>
+                            <p className="font-mono font-bold text-slate-800 text-sm">₹{finalItemTotal.toLocaleString("en-IN")}</p>
+                            {item.regular_price && Number(item.regular_price) > unitP && (
+                              <p className="font-mono text-[10px] text-slate-400 line-through">₹{(Number(item.regular_price) * qty).toLocaleString("en-IN")}</p>
+                            )}
                           </div>
                         </div>
-                      ))}
+                      );})}
                       <div className="p-4 bg-slate-50/50 flex flex-col text-xs space-y-1.5 border-t border-slate-200">
                         <div className="flex justify-between text-slate-500"><span>Subtotal Value:</span><span className="font-mono">₹{selectedOrder.total.toLocaleString()}</span></div>
                         <div className="flex justify-between text-slate-500"><span>Packaging &amp; Tax:</span><span className="font-mono">Included</span></div>

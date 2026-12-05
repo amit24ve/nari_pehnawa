@@ -1,13 +1,17 @@
+import csv
+import io
 import re
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Query, Depends, BackgroundTasks, Request
-from typing import List, Optional
+from fastapi.responses import StreamingResponse
+from typing import List, Optional, Dict, Any
 from pydantic import BaseModel
 from app.database.schemas.product import Product, ProductCreate, ProductUpdate
 from app.database import get_database
 from app.security import require_admin
 from bson import ObjectId
 from app.utils.cache import cache_response, clear_api_cache
+from app.utils.variant_pricing import normalize_product_variants, validate_sale_not_exceeding_regular
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -135,6 +139,10 @@ def create_product(product: ProductCreate, background_tasks: BackgroundTasks, cu
 
     try:
         product_data = product.model_dump()
+        try:
+            product_data = normalize_product_variants(product_data)
+        except ValueError as val_err:
+            raise HTTPException(status_code=422, detail=str(val_err))
         # Synchronize customization_type and customization_scope
         c_type = product_data.get("customization_type")
         c_scope = product_data.get("customization_scope")
@@ -198,6 +206,8 @@ def create_product(product: ProductCreate, background_tasks: BackgroundTasks, cu
         
         clear_api_cache()
         return product_data
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -535,6 +545,61 @@ def _build_product_query(product_id: str) -> dict:
     return {"$or": conditions}
 
 
+@router.get("/variants/export-csv")
+def export_variants_csv(current_user: dict = Depends(require_admin)):
+    """Export all product size/color variant pricing and inventory as CSV (Admin only)."""
+    db = get_database()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Product ID", "Product Name", "Category", "Variant ID", "Color", "Size", "SKU", "Regular Price", "Sale Price", "Stock", "Status"])
+
+    for p in db["products"].find({"is_deleted": {"$ne": True}}):
+        pid = str(p["_id"])
+        pname = p.get("name") or p.get("title") or ""
+        cat = p.get("category") or ""
+        variants = p.get("variants") or []
+        if isinstance(variants, list) and variants:
+            for v in variants:
+                writer.writerow([
+                    pid,
+                    pname,
+                    cat,
+                    v.get("variant_id", ""),
+                    v.get("color", ""),
+                    v.get("size", ""),
+                    v.get("sku", ""),
+                    v.get("regular_price", p.get("original_price", "")),
+                    v.get("sale_price", v.get("selling_price", p.get("price", ""))),
+                    v.get("stock", 0),
+                    "Active" if v.get("is_active", True) else "Disabled",
+                ])
+        else:
+            size_stock = p.get("size_stock") or {}
+            size_pricing = p.get("size_pricing") or {}
+            for sz in (p.get("sizes") or list(size_stock.keys()) or ["Default"]):
+                sp = size_pricing.get(sz) if isinstance(size_pricing, dict) else {}
+                writer.writerow([
+                    pid,
+                    pname,
+                    cat,
+                    f"default__{str(sz).lower()}",
+                    "",
+                    sz,
+                    (sp or {}).get("sku") or p.get("sku", ""),
+                    (sp or {}).get("regular_price") or p.get("original_price", ""),
+                    (sp or {}).get("sale_price") or (sp or {}).get("selling_price") or p.get("price", ""),
+                    size_stock.get(sz, p.get("stock_quantity", p.get("stock", 0))),
+                    "Active",
+                ])
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=nari_pehnawa_variant_inventory.csv"},
+    )
+
+
 @router.get("/{product_id}", response_model=Product)
 @cache_response(expire_seconds=300)
 def get_product(product_id: str, request: Request):
@@ -695,6 +760,208 @@ def toggle_bogo_deal(payload: BogoToggleRequest, current_user: dict = Depends(re
     }
 
 
+class VariantPricePatch(BaseModel):
+    regular_price: float
+    sale_price: Optional[float] = None
+    is_active: Optional[bool] = None
+    sku: Optional[str] = None
+
+
+class VariantStockPatch(BaseModel):
+    stock: int
+    is_active: Optional[bool] = None
+
+
+class VariantBulkAction(BaseModel):
+    variant_ids: List[str]
+    action: str  # "set_price" | "adjust_fixed" | "adjust_percent" | "apply_discount" | "set_stock" | "enable" | "disable"
+    regular_price: Optional[float] = None
+    sale_price: Optional[float] = None
+    amount: Optional[float] = None
+    percent: Optional[float] = None
+    stock: Optional[int] = None
+
+
+@router.get("/{product_id}/variants")
+def get_product_variants(product_id: str):
+    """Get normalized size/color variants for a product."""
+    db = get_database()
+    prod = db["products"].find_one(_build_product_query(product_id))
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    norm = normalize_product_variants(prod, prod)
+    return {
+        "product_id": str(prod["_id"]),
+        "variants": norm.get("variants") or [],
+        "size_pricing": norm.get("size_pricing") or {},
+        "size_stock": norm.get("size_stock") or {},
+    }
+
+
+@router.patch("/{product_id}/variants/{variant_id}/price")
+def update_variant_price(product_id: str, variant_id: str, payload: VariantPricePatch, current_user: dict = Depends(require_admin)):
+    """Update an individual variant's regular/sale price without affecting unrelated variants."""
+    db = get_database()
+    prod = db["products"].find_one(_build_product_query(product_id))
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    reg_p = round(max(0.0, float(payload.regular_price)), 2)
+    sale_p = round(max(0.0, float(payload.sale_price if payload.sale_price is not None else reg_p)), 2)
+    try:
+        validate_sale_not_exceeding_regular(reg_p, sale_p, label=variant_id)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err))
+
+    norm = normalize_product_variants(prod, prod)
+    variants = list(norm.get("variants") or [])
+    matched = False
+    for v in variants:
+        if v.get("variant_id") == variant_id:
+            v["regular_price"] = reg_p
+            v["sale_price"] = sale_p
+            v["selling_price"] = sale_p
+            v["mrp"] = max(reg_p, float(v.get("mrp") or reg_p))
+            if payload.is_active is not None:
+                v["is_active"] = payload.is_active
+                v["status"] = "active" if payload.is_active else "inactive"
+            if payload.sku is not None and payload.sku.strip():
+                v["sku"] = payload.sku.strip()
+            matched = True
+            break
+    if not matched:
+        raise HTTPException(status_code=404, detail=f"Variant '{variant_id}' not found")
+
+    updated = normalize_product_variants({**prod, "variants": variants}, prod)
+    db["products"].update_one(
+        {"_id": prod["_id"]},
+        {"$set": {
+            "variants": updated.get("variants", []),
+            "size_pricing": updated.get("size_pricing", {}),
+            "price": updated.get("price", prod.get("price")),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    clear_api_cache()
+    return {"success": True, "variants": updated.get("variants", [])}
+
+
+@router.patch("/{product_id}/variants/{variant_id}/stock")
+def update_variant_stock(product_id: str, variant_id: str, payload: VariantStockPatch, current_user: dict = Depends(require_admin)):
+    """Update an individual variant's stock quantity without affecting unrelated variants."""
+    if payload.stock < 0:
+        raise HTTPException(status_code=422, detail="Stock quantity cannot be negative")
+    db = get_database()
+    prod = db["products"].find_one(_build_product_query(product_id))
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    norm = normalize_product_variants(prod, prod)
+    variants = list(norm.get("variants") or [])
+    matched = False
+    for v in variants:
+        if v.get("variant_id") == variant_id:
+            v["stock"] = int(payload.stock)
+            if payload.is_active is not None:
+                v["is_active"] = payload.is_active
+                v["status"] = "active" if payload.is_active else "inactive"
+            matched = True
+            break
+    if not matched:
+        raise HTTPException(status_code=404, detail=f"Variant '{variant_id}' not found")
+
+    updated = normalize_product_variants({**prod, "variants": variants}, prod)
+    db["products"].update_one(
+        {"_id": prod["_id"]},
+        {"$set": {
+            "variants": updated.get("variants", []),
+            "size_stock": updated.get("size_stock", {}),
+            "stock": updated.get("stock", 0),
+            "stock_quantity": updated.get("stock_quantity", 0),
+            "in_stock": updated.get("in_stock", False),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    clear_api_cache()
+    return {"success": True, "variants": updated.get("variants", []), "stock": updated.get("stock", 0)}
+
+
+@router.post("/{product_id}/variants/bulk")
+def bulk_update_variants(product_id: str, payload: VariantBulkAction, current_user: dict = Depends(require_admin)):
+    """Bulk update selected size/color variants (price, fixed/percent adjust, discount, stock, enable/disable)."""
+    db = get_database()
+    prod = db["products"].find_one(_build_product_query(product_id))
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+
+    norm = normalize_product_variants(prod, prod)
+    variants = list(norm.get("variants") or [])
+    target_set = set(payload.variant_ids or [])
+    affected = 0
+
+    for v in variants:
+        if target_set and v.get("variant_id") not in target_set:
+            continue
+        affected += 1
+        reg_p = float(v.get("regular_price") or v.get("selling_price") or 0)
+        sale_p = float(v.get("sale_price") or v.get("selling_price") or reg_p)
+
+        if payload.action == "set_price":
+            new_reg = float(payload.regular_price if payload.regular_price is not None else reg_p)
+            new_sale = float(payload.sale_price if payload.sale_price is not None else new_reg)
+            try:
+                validate_sale_not_exceeding_regular(new_reg, new_sale, label=v.get("variant_id", "Variant"))
+            except ValueError as err:
+                raise HTTPException(status_code=422, detail=str(err))
+            v["regular_price"] = round(new_reg, 2)
+            v["sale_price"] = round(new_sale, 2)
+            v["selling_price"] = round(new_sale, 2)
+        elif payload.action == "adjust_fixed":
+            delta = float(payload.amount or 0)
+            new_reg = max(1.0, round(reg_p + delta, 2))
+            new_sale = max(1.0, min(new_reg, round(sale_p + delta, 2)))
+            v["regular_price"] = new_reg
+            v["sale_price"] = new_sale
+            v["selling_price"] = new_sale
+        elif payload.action == "adjust_percent":
+            pct = float(payload.percent or 0) / 100.0
+            new_reg = max(1.0, round(reg_p * (1 + pct), 2))
+            new_sale = max(1.0, min(new_reg, round(sale_p * (1 + pct), 2)))
+            v["regular_price"] = new_reg
+            v["sale_price"] = new_sale
+            v["selling_price"] = new_sale
+        elif payload.action == "apply_discount":
+            disc_pct = max(0.0, min(95.0, float(payload.percent or 0))) / 100.0
+            new_sale = max(1.0, round(reg_p * (1 - disc_pct), 2))
+            v["sale_price"] = new_sale
+            v["selling_price"] = new_sale
+        elif payload.action == "set_stock":
+            v["stock"] = max(0, int(payload.stock or 0))
+        elif payload.action == "enable":
+            v["is_active"] = True
+            v["status"] = "active"
+        elif payload.action == "disable":
+            v["is_active"] = False
+            v["status"] = "inactive"
+
+    updated = normalize_product_variants({**prod, "variants": variants}, prod)
+    db["products"].update_one(
+        {"_id": prod["_id"]},
+        {"$set": {
+            "variants": updated.get("variants", []),
+            "size_pricing": updated.get("size_pricing", {}),
+            "size_stock": updated.get("size_stock", {}),
+            "stock": updated.get("stock", 0),
+            "stock_quantity": updated.get("stock_quantity", 0),
+            "in_stock": updated.get("in_stock", False),
+            "price": updated.get("price", prod.get("price")),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    clear_api_cache()
+    return {"success": True, "affected_count": affected, "variants": updated.get("variants", [])}
+
+
 @router.put("/{product_id}", response_model=Product)
 def update_product(product_id: str, product: ProductUpdate, current_user: dict = Depends(require_admin)):
     """Update a product (Admin only)"""
@@ -705,6 +972,12 @@ def update_product(product_id: str, product: ProductUpdate, current_user: dict =
         update_data = product.model_dump(exclude_unset=True)
         if not update_data:
             raise HTTPException(status_code=400, detail="No fields to update")
+        if any(k in update_data for k in ("variants", "size_pricing", "size_stock", "color_variants")):
+            existing_doc = products_collection.find_one(_build_product_query(product_id))
+            try:
+                update_data = normalize_product_variants(update_data, existing_doc)
+            except ValueError as val_err:
+                raise HTTPException(status_code=422, detail=str(val_err))
         update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
 
         # Synchronize customization_type and customization_scope

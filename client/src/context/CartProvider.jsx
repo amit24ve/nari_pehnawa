@@ -133,11 +133,20 @@ export const CartProvider = ({ children }) => {
       });
       setCartItems((prev) => {
         const idx = prev.findIndex(
-          (i) => i.product_id === product.product_id && i.size === product.size && i.deal_text === product.deal_text
+          (i) =>
+            i.product_id === product.product_id &&
+            String(i.size || "").toLowerCase() === String(product.size || "").toLowerCase() &&
+            String(i.color || "").toLowerCase() === String(product.color || "").toLowerCase() &&
+            (!product.variant_id || !i.variant_id || i.variant_id === product.variant_id) &&
+            i.deal_text === product.deal_text
         );
         if (idx > -1) {
           const copy = [...prev];
-          copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + (product.quantity || 1) };
+          copy[idx] = {
+            ...copy[idx],
+            price: product.price ?? copy[idx].price,
+            quantity: copy[idx].quantity + (product.quantity || 1),
+          };
           return copy;
         }
         return [...prev, { ...product, quantity: product.quantity || 1 }];
@@ -223,12 +232,15 @@ export const CartProvider = ({ children }) => {
   };
 
   /* ── Update quantity ── */
-  const updateQuantity = async (product_id, size, quantity) => {
+  const updateQuantity = async (product_id, size, quantity, color = null, variant_id = null) => {
     if (user) {
       const token = getToken();
       try {
+        const qs = new URLSearchParams({ size: size || "" });
+        if (color) qs.set("color", color);
+        if (variant_id) qs.set("variant_id", variant_id);
         const res = await fetch(
-          `${API_URL}/cart/item/${product_id}?size=${encodeURIComponent(size)}`,
+          `${API_URL}/cart/item/${product_id}?${qs.toString()}`,
           {
             method: 'PUT',
             headers: {
@@ -247,22 +259,31 @@ export const CartProvider = ({ children }) => {
         console.error('updateQuantity error:', e);
       }
     }
+    const matchesTarget = (i) =>
+      i.product_id === product_id &&
+      i.size === size &&
+      (!color || String(i.color || "").toLowerCase() === String(color).toLowerCase()) &&
+      (!variant_id || !i.variant_id || i.variant_id === variant_id);
+
     setCartItems((prev) => {
       if (quantity <= 0)
-        return prev.filter((i) => !(i.product_id === product_id && i.size === size));
+        return prev.filter((i) => !matchesTarget(i));
       return prev.map((i) =>
-        i.product_id === product_id && i.size === size ? { ...i, quantity } : i
+        matchesTarget(i) ? { ...i, quantity } : i
       );
     });
   };
 
   /* ── Remove item ── */
-  const removeItem = async (product_id, size) => {
+  const removeItem = async (product_id, size, color = null, variant_id = null) => {
     if (user) {
       const token = getToken();
       try {
+        const qs = new URLSearchParams({ size: size || "" });
+        if (color) qs.set("color", color);
+        if (variant_id) qs.set("variant_id", variant_id);
         await fetch(
-          `${API_URL}/cart/item/${product_id}?size=${encodeURIComponent(size)}`,
+          `${API_URL}/cart/item/${product_id}?${qs.toString()}`,
           {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${token}` },
@@ -272,7 +293,12 @@ export const CartProvider = ({ children }) => {
         console.error('removeItem error:', e);
       }
     }
-    const item = cartItems.find((i) => i.product_id === product_id && i.size === size);
+    const matchesTarget = (i) =>
+      i.product_id === product_id &&
+      i.size === size &&
+      (!color || String(i.color || "").toLowerCase() === String(color).toLowerCase()) &&
+      (!variant_id || !i.variant_id || i.variant_id === variant_id);
+    const item = cartItems.find(matchesTarget);
     if (item) {
       trackCustomEvent("cart_remove", {
         product_id: product_id,

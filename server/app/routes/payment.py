@@ -45,6 +45,7 @@ from app.services.inventory_service import (
     StockLineItem,
 )
 from app.services.notification_service import NotificationService
+from app.utils.variant_pricing import resolve_variant_snapshot
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -114,8 +115,18 @@ def _stock_items_from_order_data(order_data: dict) -> list[StockLineItem]:
         pid = item.get("product_id")
         qty = int(item.get("quantity") or 1)
         sz = item.get("size")
+        col = item.get("color")
+        vid = item.get("variant_id")
         if pid:
-            result.append(StockLineItem(product_id=str(pid), quantity=qty, size=str(sz) if sz else None))
+            result.append(
+                StockLineItem(
+                    product_id=str(pid),
+                    quantity=qty,
+                    size=str(sz) if sz else None,
+                    color=str(col) if col else None,
+                    variant_id=str(vid) if vid else None,
+                )
+            )
     return result
 
 
@@ -289,38 +300,10 @@ def _validate_shipping_address(order_data: dict) -> None:
         raise HTTPException(status_code=400, detail="Complete street address, city, and state are required.")
 
 
-def _resolve_db_unit_price(prod: dict, size: Optional[str], color: Optional[str]) -> float:
+def _resolve_db_unit_price(prod: dict, size: Optional[str], color: Optional[str], variant_id: Optional[str] = None) -> float:
     """Resolve authoritative unit price from product variants/size_pricing or base price."""
-    sz = str(size or "").strip().lower()
-    col = str(color or "").strip().lower()
-
-    variants = prod.get("variants")
-    if isinstance(variants, list) and variants:
-        for v in variants:
-            if not isinstance(v, dict):
-                continue
-            v_sz = str(v.get("size") or "").strip().lower()
-            v_col = str(v.get("color") or "").strip().lower()
-            if sz and v_sz == sz and (not col or not v_col or v_col == col):
-                sp = float(v.get("selling_price") or 0)
-                if sp > 0:
-                    return sp
-        if sz:
-            for v in variants:
-                if isinstance(v, dict) and str(v.get("size") or "").strip().lower() == sz:
-                    sp = float(v.get("selling_price") or 0)
-                    if sp > 0:
-                        return sp
-
-    size_pricing = prod.get("size_pricing")
-    if isinstance(size_pricing, dict) and sz:
-        for k, v in size_pricing.items():
-            if str(k).strip().lower() == sz and isinstance(v, dict):
-                sp = float(v.get("selling_price") or 0)
-                if sp > 0:
-                    return sp
-
-    return float(prod.get("price") or prod.get("selling_price") or 0.0)
+    snap = resolve_variant_snapshot(prod, size=size, color=color, variant_id=variant_id)
+    return float(snap.get("unit_price") or 0.0)
 
 
 def _validate_and_recalculate_order_pricing(order_data: dict, db, user_id: Optional[str] = None, is_authenticated_user: bool = True) -> dict:
@@ -357,14 +340,23 @@ def _validate_and_recalculate_order_pricing(order_data: dict, db, user_id: Optio
         qty = max(1, int(item.get("quantity", 1)))
         item["quantity"] = qty
 
-        db_price = _resolve_db_unit_price(prod, item.get("size"), item.get("color"))
+        snap = resolve_variant_snapshot(prod, size=item.get("size"), color=item.get("color"), variant_id=item.get("variant_id"))
+        if snap.get("is_active") is False:
+            raise HTTPException(status_code=400, detail=f"Selected variant for '{prod.get('name')}' is currently unavailable.")
+
+        db_price = float(snap.get("unit_price") or 0.0)
         if db_price <= 0:
             raise HTTPException(status_code=400, detail=f"Invalid catalog pricing for '{prod.get('name')}'.")
 
+        item["variant_id"] = snap.get("variant_id")
+        item["sku"] = item.get("sku") or snap.get("sku")
+        item["regular_price"] = round(float(snap.get("regular_price") or db_price), 2)
+        item["sale_price"] = round(db_price, 2)
+        item["unit_price"] = round(db_price, 2)
         item["price"] = round(db_price, 2)
         item["total"] = round(db_price * qty, 2)
         item["product_name"] = item.get("product_name") or prod.get("name")
-        item["product_image"] = item.get("product_image") or prod.get("image") or "/placeholder.png"
+        item["product_image"] = item.get("product_image") or prod.get("image") or ""
 
         # Check BOGO strictly from DB product (including schedule & visibility)
         from app.routes.product import _auto_expire_product_deals, _parse_iso_datetime
@@ -703,7 +695,9 @@ def create_razorpay_order(data: dict, current_user: Optional[dict] = Depends(get
             StockLineItem(
                 product_id=str(i.get("product_id")),
                 quantity=int(i.get("quantity", 1)),
-                size=str(i.get("size")) if i.get("size") else None
+                size=str(i.get("size")) if i.get("size") else None,
+                color=str(i.get("color")) if i.get("color") else None,
+                variant_id=str(i.get("variant_id")) if i.get("variant_id") else None,
             )
             for i in items
             if i.get("product_id")

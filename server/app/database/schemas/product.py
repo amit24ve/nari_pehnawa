@@ -30,6 +30,8 @@ class ProductBase(BaseModel):
     stock_quantity: int = 100
     sizes: List[str] = ["S", "M", "L", "XL"]
     size_stock: Optional[Dict[str, int]] = {}
+    size_pricing: Optional[Dict[str, Any]] = {}
+    variants: Optional[List[Dict[str, Any]]] = []
     colors: List[str] = []
     fabric: Optional[str] = None
     pattern: Optional[str] = None
@@ -105,6 +107,8 @@ class ProductUpdate(BaseModel):
     stock_quantity: Optional[int] = None
     sizes: Optional[List[str]] = None
     size_stock: Optional[Dict[str, int]] = None
+    size_pricing: Optional[Dict[str, Any]] = None
+    variants: Optional[List[Dict[str, Any]]] = None
     colors: Optional[List[str]] = None
     fabric: Optional[str] = None
     pattern: Optional[str] = None

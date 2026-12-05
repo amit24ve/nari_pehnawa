@@ -319,7 +319,7 @@ const Cart = () => {
 
   const handleRemoveItem = (item) => {
     trackRemoveFromCart(item);
-    removeItem(item.product_id, item.size);
+    removeItem(item.product_id, item.size, item.color, item.variant_id);
   };
 
   const handleMoveToWishlist = (item) => {
@@ -493,7 +493,12 @@ const Cart = () => {
                             )}
                             {item.color && (
                               <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                                {item.color}
+                                Color: <strong>{item.color}</strong>
+                              </span>
+                            )}
+                            {item.sku && (
+                              <span className="text-[11px] font-mono text-gray-500 bg-gray-50 border border-gray-200 px-2 py-0.5 rounded">
+                                SKU: {item.sku}
                               </span>
                             )}
                             {isBogoItem && (
@@ -522,6 +527,8 @@ const Cart = () => {
                                 item.product_id,
                                 item.size,
                                 item.quantity - 1,
+                                item.color,
+                                item.variant_id,
                               )
                             }
                             className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
@@ -538,6 +545,8 @@ const Cart = () => {
                                 item.product_id,
                                 item.size,
                                 item.quantity + 1,
+                                item.color,
+                                item.variant_id,
                               )
                             }
                             className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition-colors"
