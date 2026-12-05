@@ -85,6 +85,7 @@ import UserCoins from "./user/CoinsWallet";
 import UserOrders from "./user/Orders";
 import UserSettings from "./user/Settings";
 import AdvertisementStrip from "./components/AdvertisementStrip";
+import AdPlacementSlot from "./components/AdPlacementSlot";
 import TrustFeaturesStrip from "./components/TrustFeaturesStrip";
 import InteractiveCampaignBanner from "./components/InteractiveCampaignBanner";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -104,6 +105,7 @@ function HomePage() {
             <FestiveEventBanner />
             <InteractiveCampaignBanner />
             <FeaturedProducts />
+            <AdPlacementSlot placement="between_sections" />
             <HomeCategorySections />
             <WatchAndBuy />
             <CelebApprovedLooks />

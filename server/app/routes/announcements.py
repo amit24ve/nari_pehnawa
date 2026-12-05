@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,11 +15,20 @@ router = APIRouter(prefix="/announcements", tags=["Top Bar Announcements & Welco
 class AnnouncementCreate(BaseModel):
     text: str = Field(..., description="Main announcement offer text")
     sub_text: Optional[str] = Field("", description="Optional short subtext or coupon code")
+    cta_text: Optional[str] = Field("", description="Optional CTA button label")
     link: Optional[str] = Field("", description="Optional click destination URL")
     badge: Optional[str] = Field("OFFER", description="Optional badge like NEW, SALE, OFFER")
     icon: Optional[str] = Field("✨", description="Emoji or icon representation")
+    announcement_type: Optional[str] = Field("topbar", description="topbar | promotion | offer | notice")
+    linked_promotion_id: Optional[str] = Field(None, description="Optional linked coupon/campaign ID")
     is_active: bool = Field(True, description="Whether announcement is currently visible")
+    status: Optional[str] = Field("active", description="active | paused | scheduled | expired | archived")
+    priority: int = Field(0, description="Higher priority displays first")
     display_order: int = Field(0, description="Display order for sorting")
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    show_on_desktop: bool = True
+    show_on_mobile: bool = True
     bg_color: Optional[str] = Field("", description="Optional custom background color override")
     text_color: Optional[str] = Field("", description="Optional custom text color override")
 
@@ -27,11 +36,20 @@ class AnnouncementCreate(BaseModel):
 class AnnouncementUpdate(BaseModel):
     text: Optional[str] = None
     sub_text: Optional[str] = None
+    cta_text: Optional[str] = None
     link: Optional[str] = None
     badge: Optional[str] = None
     icon: Optional[str] = None
+    announcement_type: Optional[str] = None
+    linked_promotion_id: Optional[str] = None
     is_active: Optional[bool] = None
+    status: Optional[str] = None
+    priority: Optional[int] = None
     display_order: Optional[int] = None
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+    show_on_desktop: Optional[bool] = None
+    show_on_mobile: Optional[bool] = None
     bg_color: Optional[str] = None
     text_color: Optional[str] = None
 
@@ -64,10 +82,46 @@ class MysteryJarOfferConfig(BaseModel):
     button_link: str = Field("/new-arrivals", description="Button link")
 
 
+def _parse_ann_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
+    if not value or not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw:
+        return None
+    try:
+        if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+            raw = f"{raw}T23:59:59+00:00" if is_end else f"{raw}T00:00:00+00:00"
+        elif raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _compute_ann_status(doc: dict) -> str:
+    raw = str(doc.get("status") or "").strip().lower()
+    if raw in ("paused", "archived", "draft"):
+        return raw
+    if doc.get("is_active") is False:
+        return "paused"
+    now_dt = datetime.now(timezone.utc)
+    s_dt = _parse_ann_dt(doc.get("start_date"), is_end=False)
+    e_dt = _parse_ann_dt(doc.get("end_date"), is_end=True)
+    if e_dt and now_dt > e_dt:
+        return "expired"
+    if s_dt and now_dt < s_dt:
+        return "scheduled"
+    return "active"
+
+
 def _format_announcement(doc: dict) -> dict:
     if not doc:
         return {}
     doc["id"] = str(doc.pop("_id"))
+    doc["effective_status"] = _compute_ann_status(doc)
     return doc
 
 
@@ -75,12 +129,19 @@ def _format_announcement(doc: dict) -> dict:
 
 @router.get("/topbar-settings")
 def get_topbar_settings():
-    """Get master top bar settings (is_enabled)"""
+    """Get dynamic top announcement bar settings."""
     db = get_database()
-    cfg = db["admin_settings"].find_one({"key": "topbar_settings"})
-    if not cfg:
-        return {"is_enabled": True}
-    return {"is_enabled": bool(cfg.get("is_enabled", True))}
+    cfg = db["admin_settings"].find_one({"key": "topbar_settings"}) or {}
+    return {
+        "is_enabled": bool(cfg.get("is_enabled", True)),
+        "rotation_interval_ms": int(cfg.get("rotation_interval_ms") or 4000),
+        "dismissible": bool(cfg.get("dismissible", False)),
+        "persist_dismissal": bool(cfg.get("persist_dismissal", True)),
+        "bg_color": cfg.get("bg_color") or "#580C1F",
+        "text_color": cfg.get("text_color") or "#FFFFFF",
+        "show_on_desktop": bool(cfg.get("show_on_desktop", True)),
+        "show_on_mobile": bool(cfg.get("show_on_mobile", True)),
+    }
 
 
 @router.put("/topbar-settings")
@@ -88,16 +149,27 @@ def update_topbar_settings(
     payload: dict,
     current_user: dict = Depends(require_admin),
 ):
-    """Admin endpoint: Toggle master top bar enabled/paused status"""
+    """Admin endpoint: Update dynamic top announcement bar settings."""
     db = get_database()
-    is_enabled = bool(payload.get("is_enabled", True))
+    update_doc = {
+        "key": "topbar_settings",
+        "is_enabled": bool(payload.get("is_enabled", True)),
+        "rotation_interval_ms": max(1500, int(payload.get("rotation_interval_ms") or 4000)),
+        "dismissible": bool(payload.get("dismissible", False)),
+        "persist_dismissal": bool(payload.get("persist_dismissal", True)),
+        "bg_color": str(payload.get("bg_color") or "#580C1F"),
+        "text_color": str(payload.get("text_color") or "#FFFFFF"),
+        "show_on_desktop": bool(payload.get("show_on_desktop", True)),
+        "show_on_mobile": bool(payload.get("show_on_mobile", True)),
+        "updated_at": now_utc(),
+    }
     db["admin_settings"].update_one(
         {"key": "topbar_settings"},
-        {"$set": {"key": "topbar_settings", "is_enabled": is_enabled, "updated_at": now_utc()}},
-        upsert=True
+        {"$set": update_doc},
+        upsert=True,
     )
     clear_api_cache()
-    return {"success": True, "is_enabled": is_enabled}
+    return {"success": True, **update_doc}
 
 
 # ── WELCOME OFFER MODAL CONFIG (Sync with Top Bar & Banners) ──
@@ -237,19 +309,100 @@ def update_mystery_jar_offer_config(
 
 @router.get("/")
 def get_active_announcements():
-    """Public endpoint: Get active top bar announcements sorted by display order. Returns empty list if top bar is paused."""
+    """Public endpoint: Get active, scheduled top bar announcements sorted by priority & display order."""
     db = get_database()
-    
-    # Check master topbar setting
     topbar_cfg = db["admin_settings"].find_one({"key": "topbar_settings"})
     if topbar_cfg and not topbar_cfg.get("is_enabled", True):
         return []
 
     items = list(
         db["announcements"]
-        .find({"is_active": True})
-        .sort("display_order", 1)
+        .find({"is_active": True, "status": {"$nin": ["paused", "archived", "draft"]}})
+        .sort([("priority", -1), ("display_order", 1)])
     )
+    formatted = [_format_announcement(item) for item in items]
+    return [a for a in formatted if a.get("effective_status") == "active"]
+
+
+@router.get("/promotions-hub")
+def get_promotions_central_hub(current_user: dict = Depends(require_admin)):
+    """
+    Admin: Read-only centralized overview of all existing promotions (Coupons, Flash Sales, BOGO, Product/Category Discounts)
+    referencing original promotion records without duplicating pricing logic.
+    """
+    db = get_database()
+    promotions = []
+
+    # 1. Coupons & Promo Codes
+    for c in db["coupons"].find({}).sort("created_at", -1):
+        promotions.append({
+            "id": str(c["_id"]),
+            "name": f"Coupon: {c.get('code')}",
+            "type": "Coupon / Promo Code",
+            "source_module": "Coupons & Promo Codes",
+            "edit_route": "/admin/announcements?tab=coupons",
+            "start_date": c.get("valid_from").isoformat() if c.get("valid_from") else None,
+            "end_date": c.get("valid_until").isoformat() if c.get("valid_until") else None,
+            "status": "Active" if c.get("is_active", True) else "Paused",
+            "summary": f"{c.get('value')}% OFF" if c.get("type") == "percent" else (f"₹{c.get('value')} OFF" if c.get("type") == "flat" else "Free Shipping"),
+            "usage": f"{c.get('times_used', 0)} / {c.get('usage_limit') or '∞'} used",
+        })
+
+    # 2. Flash Sales & Events (existing engine)
+    for fs in db["flash_sales"].find({}).sort("created_at", -1):
+        promotions.append({
+            "id": str(fs["_id"]),
+            "name": fs.get("title") or "Flash Sale Event",
+            "type": "Flash Sale",
+            "source_module": "Campaigns / Flash Sales",
+            "edit_route": "/admin/campaigns",
+            "start_date": fs.get("start_time").isoformat() if hasattr(fs.get("start_time"), "isoformat") else fs.get("start_time"),
+            "end_date": fs.get("end_time").isoformat() if hasattr(fs.get("end_time"), "isoformat") else fs.get("end_time"),
+            "status": "Active" if fs.get("is_active", True) else "Paused",
+            "summary": fs.get("subtitle") or fs.get("deal_type") or "Flash Sale",
+            "usage": "Storewide / Selected",
+        })
+
+    # 3. Buy 1 Get 1 Free (BOGO) Products (existing product deal engine)
+    bogo_prods = list(db["products"].find({"deal_type": "bogo", "is_deleted": {"$ne": True}}, {"name": 1, "title": 1, "deal_text": 1, "bogo_start_date": 1, "bogo_end_date": 1}))
+    if bogo_prods:
+        promotions.append({
+            "id": "bogo_catalog_group",
+            "name": f"Buy 1 Get 1 Free ({len(bogo_prods)} Products)",
+            "type": "Buy 1 Get 1 Free",
+            "source_module": "Product Catalog Deals",
+            "edit_route": "/admin/products",
+            "start_date": bogo_prods[0].get("bogo_start_date"),
+            "end_date": bogo_prods[0].get("bogo_end_date"),
+            "status": "Active",
+            "summary": bogo_prods[0].get("deal_text") or "BUY 1 GET 1 FREE (BOGO)",
+            "usage": f"{len(bogo_prods)} applicable products",
+        })
+
+    # 4. Product & Mega Sale Discounts
+    sale_count = db["products"].count_documents({"on_sale": True, "is_deleted": {"$ne": True}, "deal_type": {"$ne": "bogo"}})
+    if sale_count > 0:
+        promotions.append({
+            "id": "product_discounts_group",
+            "name": f"Product & Mega Sale Discounts ({sale_count} Products)",
+            "type": "Product Discounts",
+            "source_module": "Product Catalog",
+            "edit_route": "/admin/products",
+            "start_date": None,
+            "end_date": None,
+            "status": "Active",
+            "summary": f"{sale_count} discounted products live",
+            "usage": f"{sale_count} products",
+        })
+
+    return {"promotions": promotions, "total": len(promotions)}
+
+
+@router.get("/history")
+def get_announcement_history(current_user: dict = Depends(require_admin)):
+    """Admin: Get all announcements with effective status & timestamps for history/audit."""
+    db = get_database()
+    items = list(db["announcements"].find({}).sort("updated_at", -1))
     return [_format_announcement(item) for item in items]
 
 

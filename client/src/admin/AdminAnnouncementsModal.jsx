@@ -36,8 +36,20 @@ import { resolveImageUrl } from "../utils/imageUrl";
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
 const AdminAnnouncementsModal = () => {
-  // Navigation Tabs: 4 unified tabs (Mystery jar removed as requested)
-  const [activeTab, setActiveTab] = useState("topbar"); // 'topbar' | 'flash_sale' | 'coupons' | 'welcome_modal'
+  // Navigation Tabs
+  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'coupons' | 'central_hub' | 'topbar' | 'history' | 'welcome_modal'
+  const [topbarConfig, setTopbarConfig] = useState({
+    is_enabled: true,
+    rotation_interval_ms: 4000,
+    dismissible: false,
+    persist_dismissal: true,
+    bg_color: "#580C1F",
+    text_color: "#FFFFFF",
+    show_on_desktop: true,
+    show_on_mobile: true,
+  });
+  const [promotionsHub, setPromotionsHub] = useState([]);
+  const [announcementHistory, setAnnouncementHistory] = useState([]);
 
   // Global Toast / Feedback
   const [toastMessage, setToastMessage] = useState("");
@@ -115,24 +127,67 @@ const AdminAnnouncementsModal = () => {
     }
   };
 
-  const handleToggleTopbarMaster = async (enableState) => {
+  const fetchPromotionsHub = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/announcements/promotions-hub`, { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setPromotionsHub(data.promotions || []);
+      }
+    } catch (e) {
+      console.warn("Hub fetch note:", e);
+    }
+  };
+
+  const fetchAnnouncementHistory = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/announcements/history`, { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        setAnnouncementHistory(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      console.warn("History fetch note:", e);
+    }
+  };
+
+  const fetchTopbarConfig = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/announcements/topbar-settings`);
+      if (res.ok) {
+        const data = await res.json();
+        setTopbarConfig((prev) => ({ ...prev, ...data }));
+        setTopbarEnabled(data.is_enabled !== false);
+      }
+    } catch (e) {
+      console.warn("Topbar config note:", e);
+    }
+  };
+
+  const handleSaveTopbarConfig = async (overrideCfg = null) => {
     setTogglingTopbar(true);
+    const payload = overrideCfg || topbarConfig;
     try {
       const res = await fetch(`${API_BASE}/announcements/topbar-settings`, {
         method: "PUT",
         headers: authHeaders(),
-        body: JSON.stringify({ is_enabled: enableState }),
+        body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("Failed to update topbar settings");
-      setTopbarEnabled(enableState);
-      localStorage.setItem("np_topbar_active", String(enableState));
+      if (!res.ok) throw new Error("Failed to save top bar settings");
+      const saved = await res.json();
+      setTopbarConfig((prev) => ({ ...prev, ...saved }));
+      setTopbarEnabled(saved.is_enabled !== false);
       window.dispatchEvent(new Event("np_announcements_updated"));
-      showToast(enableState ? "Top Bar activated on store!" : "Top Bar disabled on store.");
+      showToast("Top Announcement Bar settings saved!");
     } catch (e) {
       alert(`Update failed: ${e.message}`);
     } finally {
       setTogglingTopbar(false);
     }
+  };
+
+  const handleToggleTopbarMaster = async (enableState) => {
+    await handleSaveTopbarConfig({ ...topbarConfig, is_enabled: enableState });
   };
 
   const handleOpenAdd = () => {
@@ -829,9 +884,11 @@ const AdminAnnouncementsModal = () => {
       <div className="bg-white border border-slate-200 rounded-2xl p-1.5 shadow-xs">
         <div className="flex overflow-x-auto gap-1.5">
           {[
-            { id: "topbar", label: "Top Bar Slider", icon: Sparkles },
-            { id: "flash_sale", label: "Flash Sale & Events", icon: Flame },
+            { id: "overview", label: "Announcement Overview", icon: Sparkles },
             { id: "coupons", label: "Coupons & Promo Codes", icon: Tag },
+            { id: "central_hub", label: "Promotion & Offer Central Hub", icon: Flame },
+            { id: "topbar", label: "Top Announcement Bar", icon: Sparkles },
+            { id: "history", label: "Announcement History", icon: Clock },
             { id: "welcome_modal", label: "Welcome Popup Modal", icon: Layers },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -839,7 +896,12 @@ const AdminAnnouncementsModal = () => {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id === "central_hub" || tab.id === "overview") fetchPromotionsHub();
+                  if (tab.id === "history") fetchAnnouncementHistory();
+                  if (tab.id === "topbar" || tab.id === "overview") fetchTopbarConfig();
+                }}
                 className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap cursor-pointer ${
                   isSelected
                     ? "bg-[#0891b2] text-white shadow-sm shadow-[#0891b2]/20"
@@ -853,6 +915,101 @@ const AdminAnnouncementsModal = () => {
           })}
         </div>
       </div>
+
+      {/* ── TAB 0: ANNOUNCEMENT OVERVIEW ── */}
+      {activeTab === "overview" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-slate-500 uppercase">Active Announcements</span>
+              <p className="text-2xl font-black text-slate-900 mt-1">{announcements.filter(a => a.is_active !== false).length}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-cyan-700 uppercase">Active Coupons</span>
+              <p className="text-2xl font-black text-cyan-700 mt-1">{couponsList.filter(c => c.is_active).length}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-amber-700 uppercase">Tracked Promotions</span>
+              <p className="text-2xl font-black text-amber-700 mt-1">{promotionsHub.length}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-emerald-700 uppercase">Top Bar Status</span>
+              <p className="text-lg font-black text-emerald-700 mt-1">{topbarEnabled ? "Active Live" : "Paused"}</p>
+            </div>
+          </div>
+          <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm">Announcement &amp; Promotion Communication</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Manage Coupons, Top Announcement Bar messages, and monitor all active Flash Sales &amp; BOGO deals in one place.</p>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setActiveTab("topbar")} className="px-3.5 py-2 bg-[#0891b2] text-white rounded-xl text-xs font-bold cursor-pointer">Configure Top Bar</button>
+              <button onClick={() => { setActiveTab("central_hub"); fetchPromotionsHub(); }} className="px-3.5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer">Open Central Hub</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PROMOTION & OFFER CENTRAL HUB ── */}
+      {activeTab === "central_hub" && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Promotion &amp; Offer Central Hub</h3>
+              <p className="text-xs text-slate-500">Live overview referencing Coupons, Flash Sales, BOGO Deals, and Product Discounts from their original engines (zero duplicate pricing logic).</p>
+            </div>
+            <button onClick={fetchPromotionsHub} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold cursor-pointer">Refresh</button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {promotionsHub.length === 0 ? (
+              <p className="text-xs text-slate-400 py-8 text-center col-span-2">No active promotions found.</p>
+            ) : promotionsHub.map((promo) => (
+              <div key={promo.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-900">{promo.type}</span>
+                    <h4 className="font-bold text-sm text-slate-900 mt-1">{promo.name}</h4>
+                    <p className="text-xs text-slate-600">{promo.summary}</p>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${promo.status === "Active" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>{promo.status}</span>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-200">
+                  <span>Source: <strong>{promo.source_module}</strong> • {promo.usage}</span>
+                  <a href={promo.edit_route} className="text-[#0891b2] font-bold hover:underline">Open Original Module →</a>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── ANNOUNCEMENT HISTORY ── */}
+      {activeTab === "history" && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 className="text-base font-bold text-slate-900">Announcement History &amp; Schedule Status</h3>
+            <button onClick={fetchAnnouncementHistory} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold cursor-pointer">Refresh</button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                <tr><th className="p-2.5">Message</th><th className="p-2.5">Status</th><th className="p-2.5">Start</th><th className="p-2.5">End</th><th className="p-2.5">Link</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {announcementHistory.map((h) => (
+                  <tr key={h.id}>
+                    <td className="p-2.5 font-medium text-slate-800">{h.text}</td>
+                    <td className="p-2.5"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100">{h.effective_status || (h.is_active ? "active" : "paused")}</span></td>
+                    <td className="p-2.5 font-mono text-[11px] text-slate-500">{h.start_date || "—"}</td>
+                    <td className="p-2.5 font-mono text-[11px] text-slate-500">{h.end_date || "—"}</td>
+                    <td className="p-2.5 font-mono text-[11px] text-cyan-700">{h.link || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* ─────────────────────────────────────────────────────────────
           TAB 1: TOP BAR ANNOUNCEMENTS SLIDER

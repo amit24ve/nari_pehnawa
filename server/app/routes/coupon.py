@@ -171,3 +171,36 @@ def delete_coupon(coupon_id: str, current_user: dict = Depends(require_admin)):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/{coupon_id}/redemptions")
+def get_coupon_redemptions(coupon_id: str, current_user: dict = Depends(require_admin)):
+    """Admin: View real redemption history for a coupon from orders."""
+    db = get_database()
+    if not ObjectId.is_valid(coupon_id):
+        raise HTTPException(status_code=400, detail="Invalid coupon ID")
+    coupon = db["coupons"].find_one({"_id": ObjectId(coupon_id)})
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    code_norm = str(coupon.get("code") or "").strip().upper()
+    orders = list(
+        db["orders"]
+        .find({"coupon_code": code_norm}, {"order_number": 1, "user_id": 1, "total_amount": 1, "discount": 1, "created_at": 1, "shipping_address.name": 1})
+        .sort("created_at", -1)
+        .limit(100)
+    )
+    return {
+        "code": code_norm,
+        "times_used": int(coupon.get("times_used") or 0),
+        "redemptions": [
+            {
+                "order_id": str(o["_id"]),
+                "order_number": o.get("order_number"),
+                "customer_name": (o.get("shipping_address") or {}).get("name") or "Customer",
+                "discount": float(o.get("discount") or 0),
+                "total_amount": float(o.get("total_amount") or 0),
+                "created_at": o.get("created_at").isoformat() if hasattr(o.get("created_at"), "isoformat") else o.get("created_at"),
+            }
+            for o in orders
+        ],
+    }

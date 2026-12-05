@@ -1,55 +1,45 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { Store, ChevronRight } from "lucide-react";
+import { Store, ChevronRight, X } from "lucide-react";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
-const DEFAULT_ANNOUNCEMENTS = [
-  {
-    id: "def_bogo",
-    text: "Grand Launch Celebration: Buy 1 Get 1 Free on Handcrafted Designer Kurtis",
-    link: "/bogo",
-    cta: "Shop BOGO",
-  },
-  {
-    id: "def_jhumka",
-    text: "Complimentary Matching Jhumka Set with Every Kurti Order • Handcrafted in Uttar Pradesh",
-    link: "/new-arrivals",
-    cta: "Explore",
-  },
-  {
-    id: "def_express_delivery",
-    text: "Express Pan-India Fast Delivery • Authentic Handcrafted Ethnic Boutique",
-    link: "/new-arrivals",
-    cta: "Shop Now",
-  },
-  {
-    id: "def_cod",
-    text: "Cash on Delivery Available Across India • Easy 7-Day Hassle-Free Returns",
-    link: "/category/sale",
-    cta: "View Offers",
-  },
-];
-
 const TopBar = () => {
-  const [announcements, setAnnouncements] = useState(DEFAULT_ANNOUNCEMENTS);
+  const [announcements, setAnnouncements] = useState([]);
+  const [topbarSettings, setTopbarSettings] = useState({
+    is_enabled: true,
+    dismissible: false,
+    persist_dismissal: true,
+    bg_color: "#780016",
+    text_color: "#FFF9F5",
+    show_on_desktop: true,
+    show_on_mobile: true,
+  });
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem("np_topbar_dismissed") === "1");
 
   const loadAnnouncements = useCallback(async () => {
     try {
-      const [annRes, saleRes] = await Promise.all([
+      const [cfgRes, annRes, saleRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/announcements/topbar-settings`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetch(`${API_BASE_URL}/announcements/?_t=${Date.now()}`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
         fetch(`${API_BASE_URL}/products/?on_sale=true&limit=8&_t=${Date.now()}`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       ]);
+
+      if (cfgRes) {
+        setTopbarSettings((prev) => ({ ...prev, ...cfgRes }));
+        if (cfgRes.persist_dismissal === false) {
+          setDismissed(false);
+        }
+      }
 
       const baseAnnouncements = Array.isArray(annRes)
         ? annRes
             .filter((a) => a.is_active !== false && a.text)
             .map((a) => ({
               id: a.id || a._id,
-              // Strip excessive emojis to maintain a calm, premium luxury aesthetic
               text: (a.text || "").replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu, "").trim(),
               link: a.link || "/category/sale",
-              cta: a.sub_text ? a.sub_text.trim() : (a.link?.includes("new") ? "Explore" : "Shop Now"),
+              cta: (a.cta_text || a.sub_text || "").trim() || (a.link?.includes("new") ? "Explore" : "Shop Now"),
             }))
         : [];
 
@@ -73,12 +63,8 @@ const TopBar = () => {
         });
       }
 
-      // Marquee contains shopper-focused announcements only.
-      // Seller onboarding is prominently anchored in the fixed right concierge button.
       const combined = [...activeDeals, ...baseAnnouncements];
-      if (combined.length > 0) {
-        setAnnouncements(combined);
-      }
+      setAnnouncements(combined);
     } catch (e) {
       console.error("TopBar announcement error:", e);
     }
@@ -90,16 +76,27 @@ const TopBar = () => {
     const handleUpdate = () => loadAnnouncements();
     window.addEventListener("np_announcements_updated", handleUpdate);
     window.addEventListener("np_deals_updated", handleUpdate);
+    window.addEventListener("np_cache_invalidated", handleUpdate);
     window.addEventListener("storage", handleUpdate);
-    window.addEventListener("focus", handleUpdate);
 
     return () => {
       window.removeEventListener("np_announcements_updated", handleUpdate);
       window.removeEventListener("np_deals_updated", handleUpdate);
+      window.removeEventListener("np_cache_invalidated", handleUpdate);
       window.removeEventListener("storage", handleUpdate);
-      window.removeEventListener("focus", handleUpdate);
     };
   }, [loadAnnouncements]);
+
+  if (topbarSettings.is_enabled === false || dismissed || announcements.length === 0) {
+    return null;
+  }
+
+  const visClass =
+    !topbarSettings.show_on_mobile && topbarSettings.show_on_desktop
+      ? "hidden md:flex"
+      : topbarSettings.show_on_mobile && !topbarSettings.show_on_desktop
+      ? "flex md:hidden"
+      : "flex";
 
   // Ensure sufficient repetitions for a seamless, glitch-free continuous infinite loop
   const baseItems = announcements.length < 4
@@ -108,7 +105,13 @@ const TopBar = () => {
   const marqueeItems = [...baseItems, ...baseItems];
 
   return (
-    <div className="relative z-50 bg-[#780016] text-[#FFF9F5] border-b border-[#D4AF37]/35 select-none overflow-hidden h-[36px] sm:h-[38px] flex items-center shadow-xs">
+    <div
+      className={`relative z-50 border-b border-[#D4AF37]/35 select-none overflow-hidden h-[36px] sm:h-[38px] items-center shadow-xs ${visClass}`}
+      style={{
+        backgroundColor: topbarSettings.bg_color || "#780016",
+        color: topbarSettings.text_color || "#FFF9F5",
+      }}
+    >
       <style>{`
         @keyframes npTopMarquee {
           0% {
@@ -183,7 +186,7 @@ const TopBar = () => {
       </div>
 
       {/* Permanently FIXED Right Button: Enquiry as Seller (Refined Luxury Concierge Pill) */}
-      <div className="absolute right-0 top-0 bottom-0 z-30 flex items-center pl-8 sm:pl-12 pr-3 sm:pr-4 bg-gradient-to-l from-[#780016] via-[#780016]/95 to-transparent pointer-events-auto">
+      <div className="absolute right-0 top-0 bottom-0 z-30 flex items-center gap-1.5 pl-8 sm:pl-12 pr-3 sm:pr-4 bg-gradient-to-l from-[#780016] via-[#780016]/95 to-transparent pointer-events-auto">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("np_open_seller_inquiry"))}
@@ -194,6 +197,21 @@ const TopBar = () => {
           <span className="hidden sm:inline">Enquiry as Seller</span>
           <span className="sm:hidden text-[10px]">Seller Enquiry</span>
         </button>
+        {topbarSettings.dismissible && (
+          <button
+            type="button"
+            aria-label="Dismiss announcement bar"
+            onClick={() => {
+              setDismissed(true);
+              if (topbarSettings.persist_dismissal !== false) {
+                localStorage.setItem("np_topbar_dismissed", "1");
+              }
+            }}
+            className="p-1 rounded-full hover:bg-black/25 text-white/80 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

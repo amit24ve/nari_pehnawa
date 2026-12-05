@@ -93,7 +93,18 @@ class CouponService:
             )
             if user_uses >= usage_limit_per_user:
                 return self._invalid(
-                    code_norm, "You have already used this coupon the maximum number of times."
+                    code_norm,
+                    "You have already reached the usage limit for this coupon.",
+                )
+
+        if coupon.get("first_order_only") and user_id:
+            prior_orders = self.orders.count_documents(
+                {"user_id": user_id, "status": {"$nin": ["cancelled", "failed"]}}
+            )
+            if prior_orders > 0:
+                return self._invalid(
+                    code_norm,
+                    "This coupon is valid on your first order only.",
                 )
 
         coupon_type = coupon.get("type")

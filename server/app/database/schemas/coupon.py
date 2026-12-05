@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 from app.utils.timezone import now_utc
@@ -21,6 +21,10 @@ class CouponBase(BaseModel):
     max_discount: Optional[float] = None  # caps % discounts
     usage_limit: Optional[int] = None  # total redemptions allowed, None = unlimited
     usage_limit_per_user: Optional[int] = 1
+    first_order_only: bool = False
+    eligible_products: Optional[List[str]] = []
+    eligible_categories: Optional[List[str]] = []
+    applicable_payment_methods: Optional[List[str]] = []
     valid_from: Optional[datetime] = None
     valid_until: Optional[datetime] = None
     is_active: bool = True
@@ -38,6 +42,10 @@ class CouponUpdate(BaseModel):
     max_discount: Optional[float] = None
     usage_limit: Optional[int] = None
     usage_limit_per_user: Optional[int] = None
+    first_order_only: Optional[bool] = None
+    eligible_products: Optional[List[str]] = None
+    eligible_categories: Optional[List[str]] = None
+    applicable_payment_methods: Optional[List[str]] = None
     valid_from: Optional[datetime] = None
     valid_until: Optional[datetime] = None
     is_active: Optional[bool] = None

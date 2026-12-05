@@ -32,6 +32,11 @@ import {
   Lock,
   ArrowUp,
   ArrowDown,
+  BarChart3,
+  Video,
+  Type,
+  Image as ImageIcon,
+  Globe,
 } from "lucide-react";
 import { resolveImageUrl } from "../utils/imageUrl";
 
@@ -46,18 +51,44 @@ const authHeaders = () => ({
 });
 
 const DEFAULT_AD_FORM = {
+  name: "",
+  advertisement_type: "image_text",
+  media_type: "image",
   image: "",
   mobile_image: "",
+  video_url: "",
+  video_poster_url: "",
+  autoplay: true,
+  muted: true,
+  loop: true,
+  controls: false,
   title: "",
   subtitle: "",
+  promo_message: "",
   badge: "SPECIAL DEAL",
   cta_text: "Shop Now",
   link: "/category/sale",
+  open_in_new_tab: false,
+  placement: "below_hero",
+  campaign_name: "",
+  advertiser_name: "",
+  is_sponsored: false,
+  text_align: "left",
+  bg_color: "#1c1917",
+  text_color: "#ffffff",
+  accent_color: "#780016",
+  device_visibility: "all",
+  priority: 0,
   order: 0,
   is_active: true,
-  accent_color: "#780016",
+  status: "active",
   start_date: "",
   end_date: "",
+  slide_duration_ms: 4500,
+  transition_effect: "slide",
+  utm_source: "",
+  utm_medium: "",
+  utm_campaign: "",
 };
 
 const DEFAULT_CAMPAIGN_CONFIG = {
@@ -78,7 +109,9 @@ const DEFAULT_CAMPAIGN_CONFIG = {
 };
 
 const AdvertisementManagement = () => {
-  const [activeTab, setActiveTab] = useState("campaign"); // "campaign" | "custom_cards"
+  const [activeTab, setActiveTab] = useState("all_ads"); // "overview" | "all_ads" | "campaign" | "analytics"
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
   // Campaign State
   const [campaign, setCampaign] = useState(DEFAULT_CAMPAIGN_CONFIG);
@@ -163,9 +196,26 @@ const AdvertisementManagement = () => {
     }
   };
 
+  const fetchAnalytics = async () => {
+    setAnalyticsLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/advertisements/analytics`, {
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        setAnalyticsData(await res.json());
+      }
+    } catch (e) {
+      console.warn("Failed to fetch ad analytics:", e);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchCampaignData();
     fetchAds();
+    fetchAnalytics();
   }, []);
 
   const handleSaveCampaign = async (e) => {
@@ -287,15 +337,22 @@ const AdvertisementManagement = () => {
   const openEditModal = (ad) => {
     setEditingAd(ad);
     setFormData({
+      ...DEFAULT_AD_FORM,
+      ...ad,
       image: ad.image || "",
       mobile_image: ad.mobile_image || "",
+      video_url: ad.video_url || "",
+      video_poster_url: ad.video_poster_url || "",
       title: ad.title || "",
       subtitle: ad.subtitle || "",
-      badge: ad.badge || "SPECIAL DEAL",
-      cta_text: ad.cta_text || "Shop Now",
+      promo_message: ad.promo_message || "",
+      badge: ad.badge || "",
+      cta_text: ad.cta_text ?? "",
       link: ad.link || "/category/sale",
       order: ad.order || 0,
+      priority: ad.priority || 0,
       is_active: ad.is_active !== false,
+      status: ad.status || (ad.is_active === false ? "paused" : "active"),
       accent_color: ad.accent_color || "#780016",
       start_date: ad.start_date || "",
       end_date: ad.end_date || "",
@@ -366,12 +423,17 @@ const AdvertisementManagement = () => {
 
   const handleSubmitCustomAd = async (e) => {
     e.preventDefault();
-    if (!formData.image.trim()) {
-      alert("Please provide an image for the advertisement.");
+    const adType = formData.advertisement_type || "image_text";
+    if ((adType === "image" || adType === "custom_creative") && !String(formData.image || "").trim()) {
+      alert("Please provide an image for this advertisement.");
       return;
     }
-    if (!formData.title.trim()) {
-      alert("Please enter a title for the advertisement.");
+    if ((adType === "video" || adType === "video_text") && !String(formData.video_url || "").trim()) {
+      alert("Please provide a video URL or upload a video.");
+      return;
+    }
+    if (adType === "text" && !String(formData.title || "").trim() && !String(formData.subtitle || "").trim()) {
+      alert("Please enter a heading or description for the text advertisement.");
       return;
     }
 
@@ -383,10 +445,19 @@ const AdvertisementManagement = () => {
         : `${API_BASE}/advertisements/`;
       const method = editingAd ? "PUT" : "POST";
 
+      const payload = {
+        ...formData,
+        media_type:
+          adType === "video" ? "video" :
+          adType === "text" ? "text" :
+          adType === "video_text" ? "mixed" : "image",
+        is_active: formData.status !== "draft" && formData.status !== "paused" && formData.status !== "archived",
+      };
+
       const res = await fetch(url, {
         method,
         headers: authHeaders(),
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       if (res.ok) {
@@ -394,9 +465,11 @@ const AdvertisementManagement = () => {
         setTimeout(() => setSuccess(null), 3000);
         closeModal();
         fetchAds();
+        fetchAnalytics();
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(data.detail || "Failed to save advertisement.");
+        const msg = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail;
+        alert(msg || "Failed to save advertisement.");
       }
     } catch (err) {
       alert("Network error saving advertisement.");
@@ -460,44 +533,98 @@ const AdvertisementManagement = () => {
             <span>Live Preview</span>
           </button>
 
-          {activeTab === "custom_cards" && (
-            <button
-              onClick={openCreateModal}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Custom Card</span>
-            </button>
-          )}
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#780016] hover:bg-[#8B0000] text-white rounded-xl font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create Advertisement</span>
+          </button>
         </div>
       </div>
 
-      {/* Tabs Bar */}
-      <div className="flex items-center gap-3 border-b border-stone-200 pb-2">
+      {/* Unified Tabs Bar */}
+      <div className="flex items-center gap-2 sm:gap-3 border-b border-stone-200 pb-2 overflow-x-auto">
+        <button
+          onClick={() => setActiveTab("overview")}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+            activeTab === "overview"
+              ? "bg-[#780016] text-white shadow-sm"
+              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          Overview
+        </button>
+
+        <button
+          onClick={() => setActiveTab("all_ads")}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+            activeTab === "all_ads"
+              ? "bg-[#780016] text-white shadow-sm"
+              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          All Advertisements ({ads.length})
+        </button>
+
         <button
           onClick={() => setActiveTab("campaign")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
             activeTab === "campaign"
               ? "bg-[#780016] text-white shadow-sm"
               : "bg-stone-100 text-stone-600 hover:bg-stone-200"
           }`}
         >
           <Sliders className="w-4 h-4" />
-          Dynamic Product Slider Campaign
+          Slider Management
         </button>
 
         <button
-          onClick={() => setActiveTab("custom_cards")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
-            activeTab === "custom_cards"
+          onClick={() => { setActiveTab("analytics"); fetchAnalytics(); }}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
+            activeTab === "analytics"
               ? "bg-[#780016] text-white shadow-sm"
               : "bg-stone-100 text-stone-600 hover:bg-stone-200"
           }`}
         >
-          <Layers className="w-4 h-4" />
-          Custom Graphic Cards ({ads.length})
+          <BarChart3 className="w-4 h-4" />
+          Analytics
         </button>
       </div>
+
+      {/* ── OVERVIEW TAB ── */}
+      {activeTab === "overview" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-stone-500 uppercase">Total Ads</span>
+              <p className="text-2xl font-black text-stone-900 mt-1">{analyticsData?.total_ads ?? ads.length}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-emerald-700 uppercase">Active Live</span>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{analyticsData?.status_counts?.active ?? ads.filter(a => a.is_active).length}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-amber-700 uppercase">Scheduled / Paused</span>
+              <p className="text-2xl font-black text-amber-700 mt-1">{(analyticsData?.status_counts?.scheduled ?? 0) + (analyticsData?.status_counts?.paused ?? 0)}</p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
+              <span className="text-[11px] font-bold text-[#780016] uppercase">Tracked CTR</span>
+              <p className="text-2xl font-black text-[#780016] mt-1">{analyticsData?.ctr ?? 0}%</p>
+              <span className="text-[10px] text-stone-400">{analyticsData?.total_clicks ?? 0} clicks / {analyticsData?.total_impressions ?? 0} views</span>
+            </div>
+          </div>
+          <div className="bg-white p-5 rounded-2xl border border-stone-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-stone-900 text-sm">Unified Advertising Control</h3>
+              <p className="text-xs text-stone-500 mt-0.5">Create Image, Video, Text, Mixed-Media, External Sponsored, or Custom Creatives and assign them to any storefront placement.</p>
+            </div>
+            <button onClick={openCreateModal} className="px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold cursor-pointer">+ New Advertisement</button>
+          </div>
+        </div>
+      )}
 
       {/* Notifications */}
       {success && (
@@ -895,7 +1022,7 @@ const AdvertisementManagement = () => {
       )}
 
       {/* ── TAB 2: CUSTOM GRAPHIC CARDS ── */}
-      {activeTab === "custom_cards" && (
+      {activeTab === "all_ads" && (
         <div className="space-y-4">
           {loading ? (
             <div className="flex items-center justify-center py-20">
@@ -1006,13 +1133,55 @@ const AdvertisementManagement = () => {
         </div>
       )}
 
-      {/* Modal for Creating / Editing Custom Card */}
+      {/* ── ANALYTICS TAB ── */}
+      {activeTab === "analytics" && (
+        <div className="space-y-4">
+          {analyticsLoading ? (
+            <div className="flex items-center justify-center py-16"><Loader2 className="w-7 h-7 text-[#780016] animate-spin" /></div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Total Ads</span><p className="text-xl font-black mt-1">{analyticsData?.total_ads ?? 0}</p></div>
+                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-emerald-700 uppercase">Active</span><p className="text-xl font-black text-emerald-700 mt-1">{analyticsData?.status_counts?.active ?? 0}</p></div>
+                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Impressions</span><p className="text-xl font-black mt-1">{(analyticsData?.total_impressions ?? 0).toLocaleString()}</p></div>
+                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Clicks</span><p className="text-xl font-black mt-1">{(analyticsData?.total_clicks ?? 0).toLocaleString()}</p></div>
+                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-[#780016] uppercase">Overall CTR</span><p className="text-xl font-black text-[#780016] mt-1">{analyticsData?.ctr ?? 0}%</p></div>
+              </div>
+              <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+                <div className="px-4 py-3 border-b border-stone-100 font-bold text-xs text-stone-800">Top Performing Advertisements (Real Tracked Data)</div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-stone-50 text-stone-500 uppercase text-[10px]">
+                      <tr><th className="p-3">Ad Name</th><th className="p-3">Type</th><th className="p-3">Placement</th><th className="p-3">Status</th><th className="p-3 text-right">Impressions</th><th className="p-3 text-right">Clicks</th><th className="p-3 text-right">CTR</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      {(analyticsData?.top_ads || []).map((t) => (
+                        <tr key={t.id}>
+                          <td className="p-3 font-semibold text-stone-900">{t.name}</td>
+                          <td className="p-3 font-mono text-[11px]">{t.advertisement_type}</td>
+                          <td className="p-3 font-mono text-[11px]">{t.placement}</td>
+                          <td className="p-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100">{t.effective_status}</span></td>
+                          <td className="p-3 text-right font-mono">{t.impressions}</td>
+                          <td className="p-3 text-right font-mono">{t.clicks}</td>
+                          <td className="p-3 text-right font-mono font-bold text-[#780016]">{t.ctr}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Modal for Creating / Editing Unified Advertisement */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl border border-stone-200 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-100">
               <h3 className="text-base font-bold text-stone-900">
-                {editingAd ? "Edit Custom Card" : "New Custom Card"}
+                {editingAd ? "Edit Advertisement" : "Create Advertisement"}
               </h3>
               <button onClick={closeModal} className="p-1 text-stone-400 hover:text-stone-600">
                 <X className="w-4 h-4" />
@@ -1020,33 +1189,136 @@ const AdvertisementManagement = () => {
             </div>
 
             <form onSubmit={handleSubmitCustomAd} className="mt-4 space-y-3.5 text-xs">
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Banner Image URL</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={formData.image}
-                    onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                    className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
-                    placeholder="https://... or /api/uploads/..."
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-3 py-2 border border-stone-300 rounded-xl hover:bg-stone-50 font-bold"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Advertisement Type</label>
+                  <select
+                    value={formData.advertisement_type || "image_text"}
+                    onChange={(e) => setFormData({ ...formData, advertisement_type: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-semibold"
                   >
-                    {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleImageUpload(e, "image")}
-                    className="hidden"
-                  />
+                    <option value="image">Image Only Advertisement</option>
+                    <option value="video">Video Only Advertisement</option>
+                    <option value="text">Text Only Advertisement</option>
+                    <option value="image_text">Image + Text Advertisement</option>
+                    <option value="video_text">Video + Text Advertisement</option>
+                    <option value="external">Third-Party / External Sponsored Ad</option>
+                    <option value="custom_creative">Custom Promotional Creative (Full Graphic)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Placement</label>
+                  <select
+                    value={formData.placement || "below_hero"}
+                    onChange={(e) => setFormData({ ...formData, placement: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-semibold"
+                  >
+                    <option value="below_hero">Below Hero Slider</option>
+                    <option value="homepage_slider">Homepage Advertisement Slider</option>
+                    <option value="between_sections">Between Homepage Sections</option>
+                    <option value="category_page">Category Page</option>
+                    <option value="product_listing">Product Listing Page</option>
+                    <option value="product_detail">Product Detail Page</option>
+                    <option value="landing_page">Promotional Landing Page</option>
+                    <option value="hero">Homepage Hero Area (Explicit Override)</option>
+                    <option value="custom">Custom Advertisement Section</option>
+                  </select>
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Advertisement Name / Internal Label</label>
+                  <input
+                    type="text"
+                    value={formData.name || ""}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                    placeholder="e.g. Festive Video Banner"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Status</label>
+                  <select
+                    value={formData.status || "active"}
+                    onChange={(e) => setFormData({ ...formData, status: e.target.value, is_active: e.target.value === "active" })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-semibold"
+                  >
+                    <option value="active">Active (Publish)</option>
+                    <option value="draft">Draft</option>
+                    <option value="paused">Paused</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              {formData.advertisement_type !== "text" && formData.advertisement_type !== "video" && (
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Desktop Image URL</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={formData.image || ""}
+                      onChange={(e) => setFormData({ ...formData, image: e.target.value })}
+                      className="flex-1 bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                      placeholder="https://... or /api/uploads/..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-3 py-2 border border-stone-300 rounded-xl hover:bg-stone-50 font-bold"
+                    >
+                      {uploadingImage ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "image")}
+                      className="hidden"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {(formData.advertisement_type === "video" || formData.advertisement_type === "video_text") && (
+                <div className="space-y-2 bg-stone-50 p-3 rounded-xl border border-stone-200">
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Video URL (MP4/WebM)</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={formData.video_url || ""}
+                        onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
+                        className="flex-1 bg-white border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                        placeholder="/api/uploads/promo.mp4"
+                      />
+                      <label className="px-3 py-2 border border-stone-300 bg-white rounded-xl hover:bg-stone-100 font-bold cursor-pointer flex items-center">
+                        <Upload className="w-3.5 h-3.5" />
+                        <input type="file" accept="video/mp4,video/webm" onChange={(e) => handleImageUpload(e, "video_url")} className="hidden" />
+                      </label>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-4 pt-1">
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={formData.autoplay !== false} onChange={(e) => setFormData({ ...formData, autoplay: e.target.checked })} /> Autoplay (Muted)</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={formData.loop !== false} onChange={(e) => setFormData({ ...formData, loop: e.target.checked })} /> Loop</label>
+                    <label className="flex items-center gap-1.5"><input type="checkbox" checked={Boolean(formData.controls)} onChange={(e) => setFormData({ ...formData, controls: e.target.checked })} /> Show Controls</label>
+                  </div>
+                </div>
+              )}
+
+              {formData.advertisement_type === "external" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">Advertiser / Brand Name</label>
+                    <input type="text" value={formData.advertiser_name || ""} onChange={(e) => setFormData({ ...formData, advertiser_name: e.target.value })} className="w-full bg-white border border-stone-300 rounded-xl px-3 py-2" placeholder="Partner Brand" />
+                  </div>
+                  <div className="flex items-center gap-4 pt-5">
+                    <label className="flex items-center gap-1.5 font-bold"><input type="checkbox" checked={Boolean(formData.is_sponsored)} onChange={(e) => setFormData({ ...formData, is_sponsored: e.target.checked })} /> Sponsored Label</label>
+                    <label className="flex items-center gap-1.5 font-bold"><input type="checkbox" checked={Boolean(formData.open_in_new_tab)} onChange={(e) => setFormData({ ...formData, open_in_new_tab: e.target.checked })} /> Open New Tab</label>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block font-bold text-stone-700 mb-1">Mobile Banner Image URL (Optional)</label>
@@ -1071,13 +1343,15 @@ const AdvertisementManagement = () => {
               </div>
 
               <div>
-                <label className="block font-bold text-stone-700 mb-1">Title</label>
+                <label className="block font-bold text-stone-700 mb-1">
+                  Title {["image", "video", "custom_creative"].includes(formData.advertisement_type) ? "(Optional)" : ""}
+                </label>
                 <input
                   type="text"
-                  required
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
+                  placeholder="Optional heading"
                 />
               </div>
 

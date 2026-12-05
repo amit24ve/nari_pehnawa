@@ -22,18 +22,48 @@ router = APIRouter(prefix="/advertisements", tags=["Advertisements"])
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
 class AdBase(BaseModel):
-    image: str
+    name: Optional[str] = None
+    advertisement_type: Optional[str] = "image_text"  # image | video | text | image_text | video_text | external | custom_creative
+    media_type: Optional[str] = "image"  # image | video | text | mixed
+    image: Optional[str] = ""
     mobile_image: Optional[str] = None
-    title: Optional[str] = "Festive Special Offer"
+    video_url: Optional[str] = None
+    video_poster_url: Optional[str] = None
+    autoplay: bool = True
+    muted: bool = True
+    loop: bool = True
+    controls: bool = False
+    title: Optional[str] = ""
     subtitle: Optional[str] = ""
-    badge: Optional[str] = "SPECIAL DEAL"
+    promo_message: Optional[str] = ""
+    badge: Optional[str] = ""
     link: Optional[str] = "/category/sale"
-    cta_text: Optional[str] = "Shop Now"
+    cta_text: Optional[str] = ""
+    open_in_new_tab: bool = False
+    placement: Optional[str] = "below_hero"  # hero | below_hero | homepage_slider | between_sections | category_section | product_listing | product_detail | category_page | landing_page | custom
+    campaign_name: Optional[str] = ""
+    advertiser_name: Optional[str] = ""
+    is_sponsored: bool = False
+    text_align: Optional[str] = "left"
+    bg_color: Optional[str] = "#1c1917"
+    text_color: Optional[str] = "#ffffff"
+    accent_color: Optional[str] = "#780016"
+    device_visibility: Optional[str] = "all"  # all | desktop | mobile
+    priority: int = 0
     order: int = 0
     is_active: bool = True
-    accent_color: Optional[str] = "#780016"
+    status: Optional[str] = "active"  # draft | scheduled | active | paused | expired | archived
     start_date: Optional[str] = None
     end_date: Optional[str] = None
+    slide_duration_ms: int = 4500
+    transition_effect: Optional[str] = "slide"  # slide | fade | zoom
+    utm_source: Optional[str] = ""
+    utm_medium: Optional[str] = ""
+    utm_campaign: Optional[str] = ""
+
+
+class AdStatusPatch(BaseModel):
+    status: str  # draft | active | paused | archived
 
 
 class ReorderAdsRequest(BaseModel):
@@ -67,6 +97,9 @@ class AdUpdate(AdBase):
 
 class AdOut(AdBase):
     id: str
+    effective_status: Optional[str] = "active"
+    impressions: int = 0
+    clicks: int = 0
 
     class Config:
         populate_by_name = True
@@ -74,9 +107,48 @@ class AdOut(AdBase):
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+def _compute_ad_status(doc: dict) -> str:
+    raw_status = str(doc.get("status") or "").strip().lower()
+    if raw_status in ("draft", "paused", "archived"):
+        return raw_status
+    if doc.get("is_active") is False:
+        return "paused"
+    now_dt = datetime.now(timezone.utc)
+    s_dt = _parse_ad_dt(doc.get("start_date"), is_end=False)
+    e_dt = _parse_ad_dt(doc.get("end_date"), is_end=True)
+    if e_dt and now_dt > e_dt:
+        return "expired"
+    if s_dt and now_dt < s_dt:
+        return "scheduled"
+    return "active"
+
+
 def _fmt(doc: dict) -> dict:
     doc["id"] = str(doc.pop("_id"))
+    doc["effective_status"] = _compute_ad_status(doc)
+    doc["impressions"] = int(doc.get("impressions") or 0)
+    doc["clicks"] = int(doc.get("clicks") or 0)
     return doc
+
+
+def _validate_ad_payload(data: AdBase) -> None:
+    ad_type = (data.advertisement_type or "image_text").strip().lower()
+    has_img = bool((data.image or "").strip() or (data.mobile_image or "").strip())
+    has_vid = bool((data.video_url or "").strip())
+    has_text = bool((data.title or "").strip() or (data.subtitle or "").strip() or (data.promo_message or "").strip())
+
+    if ad_type in ("image", "custom_creative") and not has_img:
+        raise HTTPException(status_code=422, detail="An advertisement image is required for this ad type.")
+    if ad_type in ("video", "video_text") and not has_vid:
+        raise HTTPException(status_code=422, detail="A video URL is required for video advertisements.")
+    if ad_type == "text" and not has_text:
+        raise HTTPException(status_code=422, detail="Heading or description text is required for text advertisements.")
+    if ad_type == "external" and not ((data.link or "").strip() and (has_img or has_vid or has_text)):
+        raise HTTPException(status_code=422, detail="External advertisements require a destination URL and creative content.")
+    s_dt = _parse_ad_dt(data.start_date, is_end=False)
+    e_dt = _parse_ad_dt(data.end_date, is_end=True)
+    if s_dt and e_dt and e_dt < s_dt:
+        raise HTTPException(status_code=422, detail="End date cannot be earlier than start date.")
 
 
 def _parse_ad_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
@@ -113,19 +185,114 @@ def _is_within_schedule(start_date: Optional[str], end_date: Optional[str]) -> b
 
 @router.get("/", response_model=List[AdOut])
 @cache_response(expire_seconds=120)
-def get_ads(request: Request, active_only: bool = True):
-    """Public — fetch all advertisements ordered by `order` field."""
+def get_ads(request: Request, active_only: bool = True, placement: Optional[str] = None):
+    """Public — fetch advertisements ordered by priority & order."""
     db = get_database()
-    query = {"is_active": True} if active_only else {}
-    ads = list(db["advertisements"].find(query).sort("order", 1))
-    return [_fmt(a) for a in ads]
+    query: dict = {}
+    if active_only:
+        query["is_active"] = True
+        query["status"] = {"$nin": ["draft", "paused", "archived"]}
+    if placement:
+        query["placement"] = placement
+    ads = list(db["advertisements"].find(query).sort([("priority", -1), ("order", 1)]))
+    formatted = [_fmt(a) for a in ads]
+    if active_only:
+        formatted = [a for a in formatted if a.get("effective_status") == "active"]
+    return formatted
+
+
+@router.get("/placements")
+@cache_response(expire_seconds=120)
+def get_ads_by_placement(request: Request, placement: Optional[str] = None, device: Optional[str] = None):
+    """Public — fetch active, scheduled advertisements for frontend placements."""
+    db = get_database()
+    query: dict = {"is_active": True, "status": {"$nin": ["draft", "paused", "archived"]}}
+    if placement:
+        query["placement"] = placement
+    ads = list(db["advertisements"].find(query).sort([("priority", -1), ("order", 1)]))
+    items = []
+    for a in ads:
+        fmt = _fmt(a)
+        if fmt.get("effective_status") != "active":
+            continue
+        dev_vis = (fmt.get("device_visibility") or "all").lower()
+        if device and dev_vis != "all" and dev_vis != device.lower():
+            continue
+        items.append(fmt)
+    return {"items": items, "total": len(items)}
+
+
+@router.get("/analytics")
+def get_ad_analytics(current_user: dict = Depends(require_admin)):
+    """Admin — real tracked advertisement analytics (no fake impressions/clicks)."""
+    db = get_database()
+    all_ads = [_fmt(a) for a in db["advertisements"].find({})]
+
+    status_counts = {"active": 0, "scheduled": 0, "paused": 0, "expired": 0, "draft": 0, "archived": 0}
+    by_placement = {}
+    by_media_type = {}
+    total_impressions = 0
+    total_clicks = 0
+
+    for ad in all_ads:
+        st = ad.get("effective_status") or "active"
+        status_counts[st] = status_counts.get(st, 0) + 1
+        imp = int(ad.get("impressions") or 0)
+        clk = int(ad.get("clicks") or 0)
+        total_impressions += imp
+        total_clicks += clk
+
+        pl = ad.get("placement") or "below_hero"
+        if pl not in by_placement:
+            by_placement[pl] = {"placement": pl, "count": 0, "impressions": 0, "clicks": 0}
+        by_placement[pl]["count"] += 1
+        by_placement[pl]["impressions"] += imp
+        by_placement[pl]["clicks"] += clk
+
+        mt = ad.get("media_type") or "image"
+        if mt not in by_media_type:
+            by_media_type[mt] = {"media_type": mt, "count": 0, "impressions": 0, "clicks": 0}
+        by_media_type[mt]["count"] += 1
+        by_media_type[mt]["impressions"] += imp
+        by_media_type[mt]["clicks"] += clk
+
+    top_ads = sorted(all_ads, key=lambda x: (x.get("clicks", 0), x.get("impressions", 0)), reverse=True)[:10]
+    ctr = round((total_clicks / total_impressions) * 100, 2) if total_impressions > 0 else 0.0
+
+    return {
+        "total_ads": len(all_ads),
+        "status_counts": status_counts,
+        "total_impressions": total_impressions,
+        "total_clicks": total_clicks,
+        "ctr": ctr,
+        "by_placement": list(by_placement.values()),
+        "by_media_type": list(by_media_type.values()),
+        "top_ads": [
+            {
+                "id": a["id"],
+                "name": a.get("name") or a.get("title") or "Untitled Ad",
+                "advertisement_type": a.get("advertisement_type", "image_text"),
+                "placement": a.get("placement", "below_hero"),
+                "impressions": a.get("impressions", 0),
+                "clicks": a.get("clicks", 0),
+                "ctr": round((a["clicks"] / a["impressions"]) * 100, 2) if a["impressions"] > 0 else 0.0,
+                "effective_status": a.get("effective_status"),
+            }
+            for a in top_ads
+        ],
+    }
 
 
 @router.post("/", response_model=AdOut, status_code=201)
 def create_ad(data: AdCreate, _admin=Depends(require_admin)):
+    _validate_ad_payload(data)
     db = get_database()
     doc = data.model_dump()
+    doc["impressions"] = 0
+    doc["clicks"] = 0
+    doc["is_active"] = (doc.get("status") not in ("draft", "paused", "archived")) and bool(doc.get("is_active", True))
     doc["created_at"] = now_utc()
+    doc["updated_at"] = now_utc()
     result = db["advertisements"].insert_one(doc)
     doc["_id"] = result.inserted_id
     clear_api_cache()
@@ -215,6 +382,7 @@ def update_ad_campaign_config(data: CampaignConfigUpdate, current_user: dict = D
 
 @router.put("/{ad_id}", response_model=AdOut)
 def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
+    _validate_ad_payload(data)
     db = get_database()
     try:
         oid = ObjectId(ad_id)
@@ -222,6 +390,7 @@ def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
         raise HTTPException(status_code=400, detail="Invalid ad id")
 
     update = data.model_dump()
+    update["is_active"] = (update.get("status") not in ("draft", "paused", "archived")) and bool(update.get("is_active", True))
     update["updated_at"] = now_utc()
     result = db["advertisements"].find_one_and_update(
         {"_id": oid}, {"$set": update}, return_document=True
@@ -230,6 +399,46 @@ def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
         raise HTTPException(status_code=404, detail="Advertisement not found")
     clear_api_cache()
     return _fmt(result)
+
+
+@router.patch("/{ad_id}/status")
+def update_ad_status(ad_id: str, payload: AdStatusPatch, _admin=Depends(require_admin)):
+    """Admin — publish, pause, draft, or archive an advertisement without deleting it."""
+    st = (payload.status or "").strip().lower()
+    if st not in ("draft", "active", "paused", "archived"):
+        raise HTTPException(status_code=422, detail="status must be draft, active, paused, or archived")
+    if not ObjectId.is_valid(ad_id):
+        raise HTTPException(status_code=400, detail="Invalid ad id")
+    db = get_database()
+    res = db["advertisements"].find_one_and_update(
+        {"_id": ObjectId(ad_id)},
+        {"$set": {"status": st, "is_active": st == "active", "updated_at": now_utc()}},
+        return_document=True,
+    )
+    if not res:
+        raise HTTPException(status_code=404, detail="Advertisement not found")
+    clear_api_cache()
+    return _fmt(res)
+
+
+@router.post("/{ad_id}/impression")
+def track_ad_impression(ad_id: str):
+    """Public — atomically increment real impression counter for an advertisement."""
+    if not ObjectId.is_valid(ad_id):
+        return {"ok": False}
+    db = get_database()
+    db["advertisements"].update_one({"_id": ObjectId(ad_id)}, {"$inc": {"impressions": 1}})
+    return {"ok": True}
+
+
+@router.post("/{ad_id}/click")
+def track_ad_click(ad_id: str):
+    """Public — atomically increment real click counter for an advertisement."""
+    if not ObjectId.is_valid(ad_id):
+        return {"ok": False}
+    db = get_database()
+    db["advertisements"].update_one({"_id": ObjectId(ad_id)}, {"$inc": {"clicks": 1}})
+    return {"ok": True}
 
 
 @router.delete("/{ad_id}")
@@ -298,28 +507,52 @@ def get_slider_products(
             "display_mode": config.get("display_mode", "slider"),
         }
 
-    # 1. Fetch active, scheduled custom promo advertisement cards (ordered by `order`)
+    # 1. Fetch active, scheduled promo/mixed-media advertisement cards (ordered by priority & `order`)
     custom_ads = []
-    for ad in db["advertisements"].find({"is_active": True}).sort("order", 1):
-        if not _is_within_schedule(ad.get("start_date"), ad.get("end_date")):
+    for ad in db["advertisements"].find({"is_active": True, "status": {"$nin": ["draft", "paused", "archived"]}}).sort([("priority", -1), ("order", 1)]):
+        if _compute_ad_status(ad) != "active":
+            continue
+        pl = (ad.get("placement") or "below_hero").strip().lower()
+        if pl not in ("below_hero", "homepage_slider", ""):
             continue
         ad_id = str(ad["_id"])
         img = (ad.get("image") or "").strip()
         mob_img = (ad.get("mobile_image") or "").strip() or None
-        if not img and not mob_img:
+        vid = (ad.get("video_url") or "").strip() or None
+        ad_type = (ad.get("advertisement_type") or "image_text").strip().lower()
+        has_text = bool((ad.get("title") or "").strip() or (ad.get("subtitle") or "").strip() or (ad.get("promo_message") or "").strip())
+        if not img and not mob_img and not vid and not has_text:
             continue
         custom_ads.append({
             "id": ad_id,
             "kind": "promo",
-            "title": ad.get("title") or "Festive Special Offer",
-            "name": ad.get("title") or "Festive Special Offer",
+            "advertisement_type": ad_type,
+            "media_type": ad.get("media_type") or ("video" if vid else ("text" if not (img or mob_img) else "image")),
+            "title": ad.get("title") or "",
+            "name": ad.get("name") or ad.get("title") or "",
             "subtitle": ad.get("subtitle") or "",
-            "badge": ad.get("badge") or "SPECIAL DEAL",
-            "cta_text": ad.get("cta_text") or "Shop Now",
-            "image": img or mob_img,
-            "mobile_image": mob_img or img,
+            "promo_message": ad.get("promo_message") or "",
+            "badge": ad.get("badge") or "",
+            "cta_text": ad.get("cta_text") or "",
+            "image": img or mob_img or "",
+            "mobile_image": mob_img or img or "",
+            "video_url": vid,
+            "video_poster_url": ad.get("video_poster_url") or img or "",
+            "autoplay": ad.get("autoplay", True),
+            "muted": ad.get("muted", True),
+            "loop": ad.get("loop", True),
+            "controls": ad.get("controls", False),
+            "bg_color": ad.get("bg_color") or "#1c1917",
+            "text_color": ad.get("text_color") or "#ffffff",
+            "text_align": ad.get("text_align") or "left",
+            "advertiser_name": ad.get("advertiser_name") or "",
+            "is_sponsored": bool(ad.get("is_sponsored", False)),
+            "open_in_new_tab": bool(ad.get("open_in_new_tab", False)),
+            "device_visibility": ad.get("device_visibility") or "all",
             "link": ad.get("link") or "/category/sale",
             "accent_color": ad.get("accent_color") or "#780016",
+            "slide_duration_ms": int(ad.get("slide_duration_ms") or 4500),
+            "transition_effect": ad.get("transition_effect") or "slide",
             "order": int(ad.get("order") or 0),
             "updated_at": str(ad.get("updated_at") or ad.get("created_at") or ""),
         })

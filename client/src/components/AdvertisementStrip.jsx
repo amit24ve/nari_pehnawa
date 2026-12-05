@@ -283,27 +283,47 @@ const AdvertisementStrip = () => {
 
             const CardInner = (
               <div className="relative w-[280px] sm:w-[330px] md:w-[360px] lg:w-[380px] h-[135px] sm:h-[150px] md:h-[160px] rounded-2xl overflow-hidden shadow-xs hover:shadow-xl border border-stone-200/90 transition-all duration-300 group/card flex-shrink-0 bg-stone-900 cursor-pointer">
-                {/* Background Image */}
-                <SmartImage
-                  src={imgSrc}
-                  alt={ad.title || "Nari Pehnawa Collection"}
-                  width={380}
-                  height={160}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  decoding={idx === 0 ? "sync" : "async"}
-                  fetchPriority={idx === 0 ? "high" : "low"}
-                  className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
-                />
-                <SmartImage
-                  src={mobileImgSrc}
-                  alt={ad.title || "Nari Pehnawa Collection"}
-                  width={320}
-                  height={150}
-                  loading={idx === 0 ? "eager" : "lazy"}
-                  decoding={idx === 0 ? "sync" : "async"}
-                  fetchPriority={idx === 0 ? "high" : "low"}
-                  className="sm:hidden absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
-                />
+                {/* Background Media: Video, Image, or Text-Only */}
+                {ad.video_url ? (
+                  <video
+                    src={resolveImageUrl(ad.video_url, "", ad.updated_at)}
+                    poster={ad.video_poster_url ? resolveImageUrl(ad.video_poster_url, "", ad.updated_at) : undefined}
+                    muted
+                    playsInline
+                    autoPlay={ad.autoplay !== false && idx < 4}
+                    loop={ad.loop !== false}
+                    preload={idx === 0 ? "metadata" : "none"}
+                    className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                  />
+                ) : ad.advertisement_type === "text" ? (
+                  <div
+                    className="absolute inset-0"
+                    style={{ backgroundColor: ad.bg_color || "#1c1917" }}
+                  />
+                ) : (
+                  <>
+                    <SmartImage
+                      src={imgSrc}
+                      alt={ad.title || "Nari Pehnawa Collection"}
+                      width={380}
+                      height={160}
+                      loading={idx === 0 ? "eager" : "lazy"}
+                      decoding={idx === 0 ? "sync" : "async"}
+                      fetchPriority={idx === 0 ? "high" : "low"}
+                      className="hidden sm:block absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
+                    />
+                    <SmartImage
+                      src={mobileImgSrc}
+                      alt={ad.title || "Nari Pehnawa Collection"}
+                      width={320}
+                      height={150}
+                      loading={idx === 0 ? "eager" : "lazy"}
+                      decoding={idx === 0 ? "sync" : "async"}
+                      fetchPriority={idx === 0 ? "high" : "low"}
+                      className="sm:hidden absolute inset-0 w-full h-full object-cover object-center group-hover/card:scale-105 transition-transform duration-700 ease-out pointer-events-none"
+                    />
+                  </>
+                )}
 
                 {/* Dark Luxury Gradient Overlay */}
                 <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/30 z-10 pointer-events-none" />
