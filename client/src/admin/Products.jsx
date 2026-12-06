@@ -635,6 +635,7 @@ const Products = () => {
             window.dispatchEvent(new Event("np_announcements_updated"));
             window.dispatchEvent(new Event("np_deals_updated"));
             broadcastCacheInvalidation(["products", "deals", "all"]);
+            fetchProducts();
             showDealToast(`Deal deactivated for "${p.title || p.name}".`);
         } catch (err) {
             console.error("Immediate deal deactivation error:", err);
@@ -649,6 +650,7 @@ const Products = () => {
         setDealSuccessMsg("");
         const prodId = String(p.id || p._id || "");
         const curDealType = p.deal_type || (p.deal_text ? "custom" : "bogo");
+        const isExpiredEnd = p.bogo_end_date && new Date(p.bogo_end_date).getTime() < Date.now();
         setDealModalForm({
             deal_type: curDealType === "none" ? "bogo" : curDealType,
             buy_qty: p.buy_qty || (curDealType === "buy2get1" ? 2 : (curDealType === "buy5get1" ? 5 : 1)),
@@ -660,10 +662,10 @@ const Products = () => {
             original_price: p.original_price || (Math.round((Number(p.price) || 0) * 1.5)),
             sale_title: p.sale_title || "Mega Festive Sale",
             applicable_product_ids: prodId ? [prodId] : [],
-            start_date: p.bogo_start_date || "",
-            end_date: p.bogo_end_date || "",
+            start_date: isExpiredEnd ? "" : (p.bogo_start_date || ""),
+            end_date: isExpiredEnd ? "" : (p.bogo_end_date || ""),
             offer_status: "active",
-            offer_visibility: p.offer_visibility !== false,
+            offer_visibility: true,
         });
     };
 
@@ -773,7 +775,13 @@ const Products = () => {
                         headers,
                         body: JSON.stringify(updatePayload)
                     });
-                    if (!res.ok) throw new Error("Failed to update product offer");
+                    if (!res.ok) {
+                        const errBody = await res.json().catch(() => ({}));
+                        const detail = Array.isArray(errBody.detail)
+                            ? errBody.detail.map((d) => d.msg || JSON.stringify(d)).join("; ")
+                            : errBody.detail;
+                        throw new Error(detail || "Failed to update product offer");
+                    }
 
                     // 2. If BOGO deal or multiple products selected, sync via /products/deals/bogo/toggle
                     if (dealModalForm.deal_type === "bogo" || selectedIds.length > 1) {
@@ -2355,7 +2363,10 @@ const Products = () => {
                                                 <div className="flex items-center justify-end gap-2">
                                                     {(() => {
                                                         const pid = String(p.id || p._id || "");
-                                                        const isDealActive = Boolean(p.deal_type === "bogo" || p.deal_text);
+                                                        const isDealActive = Boolean(
+                                                            (p.deal_type === "bogo" || p.deal_text || (p.on_sale && p.offer_type === "megasale")) &&
+                                                            p.offer_visibility !== false
+                                                        );
                                                         const isToggling = togglingDealId === pid;
                                                         return (
                                                             <button
