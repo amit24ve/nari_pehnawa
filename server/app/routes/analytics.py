@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect, HTTPException, BackgroundTasks
 from pydantic import BaseModel
@@ -441,7 +441,14 @@ async def track_pageview(payload: TrackRequest):
     # Update session duration and exit page
     session = db["sessions"].find_one({"session_id": payload.session_id})
     if session:
-        start_time = session.get("start_time", now_utc())
+        start_time = session.get("start_time") or now_utc()
+        if isinstance(start_time, str):
+            try:
+                start_time = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
+            except Exception:
+                start_time = now_utc()
+        if start_time.tzinfo is None:
+            start_time = start_time.replace(tzinfo=timezone.utc)
         duration = int((now_utc() - start_time).total_seconds())
         
         pv_count = db["pageviews"].count_documents({"session_id": payload.session_id})
