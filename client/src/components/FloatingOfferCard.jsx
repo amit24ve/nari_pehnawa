@@ -33,9 +33,9 @@ const FloatingOfferCard = () => {
 
     const loadOffer = () => {
       Promise.all([
-        fetch(`${API_BASE_URL}/admin/flash-sale`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(`${API_BASE_URL}/campaign/active`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(`${API_BASE_URL}/products/?limit=1`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE_URL}/admin/flash-sale`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE_URL}/campaign/active`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE_URL}/products/?limit=1`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]).then(([flash, camp, prods]) => {
         if (!isMounted) return;
 

@@ -109,7 +109,7 @@ def cache_response(expire_seconds: int = 300):
                     headers = {
                         "X-Cache": "HIT",
                         "X-Cache-Version": str(_cache_version),
-                        "Cache-Control": "public, max-age=30, stale-while-revalidate=60",
+                        "Cache-Control": "no-store, no-cache, must-revalidate",
                     }
                     return JSONResponse(content=cached_data, headers=headers)
             

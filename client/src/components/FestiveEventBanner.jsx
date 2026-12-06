@@ -12,7 +12,7 @@ const FestiveEventBanner = () => {
     useEffect(() => {
         let isMounted = true;
         const loadSale = () => {
-            fetch(`${API_BASE_URL}/admin/flash-sale`)
+            fetch(`${API_BASE_URL}/admin/flash-sale`, { cache: "no-store" })
                 .then((r) => (r.ok ? r.json() : null))
                 .then((data) => {
                     if (!isMounted) return;

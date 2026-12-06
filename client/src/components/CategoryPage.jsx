@@ -226,7 +226,7 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
   useEffect(() => {
     if (slug !== "sale") return;
     const loadFlashSale = () => {
-      fetch(`${API_BASE_URL}/admin/flash-sale`)
+      fetch(`${API_BASE_URL}/admin/flash-sale`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data && (data.is_currently_live || data.is_active)) {
@@ -333,7 +333,7 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
           )}&limit=100`;
         }
 
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) throw new Error(`Server error: ${res.status}`);
         const data = await res.json();
         // De-duplicate any accidental duplicate entries by ID/SKU
