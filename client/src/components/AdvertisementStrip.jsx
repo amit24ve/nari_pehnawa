@@ -213,7 +213,7 @@ const AdvertisementStrip = () => {
               {badgeText}
             </span>
             <span className="text-xs sm:text-sm text-white/90 font-medium flex items-center gap-1 group-hover:text-white transition-colors">
-              Shop Now
+              {fixedAd.cta_text || "Shop Now"}
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </span>
           </div>
@@ -223,12 +223,12 @@ const AdvertisementStrip = () => {
               {fixedAd.title}
             </h3>
             <div className="flex items-center gap-3 mt-1.5">
-              {fixedAd.price !== undefined && fixedAd.price !== null && (
+              {Number(fixedAd.price) > 0 && (
                 <span className="text-sm sm:text-base font-bold text-amber-300 font-mono">
                   ₹{Number(fixedAd.price).toLocaleString("en-IN")}
                 </span>
               )}
-              {fixedAd.original_price && fixedAd.original_price > fixedAd.price && (
+              {Number(fixedAd.original_price) > Number(fixedAd.price || 0) && (
                 <span className="text-xs sm:text-sm text-stone-300 line-through font-mono">
                   ₹{Number(fixedAd.original_price).toLocaleString("en-IN")}
                 </span>
@@ -369,7 +369,7 @@ const AdvertisementStrip = () => {
                       {badgeText}
                     </span>
                     <span className="text-[10px] sm:text-xs text-white/90 font-medium flex items-center gap-1 group-hover/card:text-white transition-colors">
-                      Shop Now
+                      {ad.cta_text || "Shop Now"}
                       <ArrowRight className="w-3 h-3 group-hover/card:translate-x-1 transition-transform" />
                     </span>
                   </div>
@@ -381,12 +381,12 @@ const AdvertisementStrip = () => {
                     </h4>
                     
                     <div className="flex items-center gap-2 mt-1">
-                      {ad.price !== undefined && ad.price !== null && (
+                      {Number(ad.price) > 0 && (
                         <span className="text-xs sm:text-sm font-bold text-amber-300 font-mono">
                           ₹{Number(ad.price).toLocaleString("en-IN")}
                         </span>
                       )}
-                      {ad.original_price && ad.original_price > ad.price && (
+                      {Number(ad.original_price) > Number(ad.price || 0) && (
                         <span className="text-[10px] sm:text-xs text-stone-300 line-through font-mono">
                           ₹{Number(ad.original_price).toLocaleString("en-IN")}
                         </span>

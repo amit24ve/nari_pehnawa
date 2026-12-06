@@ -60,6 +60,8 @@ class AdBase(BaseModel):
     ad_source: Optional[str] = "external"  # external | product
     product_ids: List[str] = []
     variant_ids: List[str] = []
+    price: Optional[float] = None
+    original_price: Optional[float] = None
     utm_source: Optional[str] = ""
     utm_medium: Optional[str] = ""
     utm_campaign: Optional[str] = ""
@@ -706,6 +708,8 @@ def get_slider_products(
             "promo_message": ad.get("promo_message") or "",
             "badge": ad.get("badge") or "",
             "cta_text": ad.get("cta_text") or "",
+            "price": ad.get("price"),
+            "original_price": ad.get("original_price"),
             "image": img or mob_img or "",
             "mobile_image": mob_img or img or "",
             "video_url": vid,
@@ -826,26 +830,42 @@ def get_slider_products(
     seen_product_ids = set()
     for ad_card in custom_ads:
         if ad_card.get("ad_source") == "product" and ad_card.get("products"):
+            is_single = len(ad_card["products"]) == 1
             for p in ad_card["products"]:
                 pid = str(p.get("id") or "")
                 if not pid or pid in seen_product_ids:
                     continue
                 seen_product_ids.add(pid)
+                custom_title = (ad_card.get("title") or "").strip()
+                custom_sub = (ad_card.get("subtitle") or "").strip()
+                custom_price = ad_card.get("price")
+                custom_orig = ad_card.get("original_price")
+                resolved_price = (
+                    float(custom_price)
+                    if is_single and custom_price not in (None, "") and float(custom_price or 0) > 0
+                    else p.get("price")
+                )
+                resolved_orig = (
+                    float(custom_orig)
+                    if is_single and custom_orig not in (None, "") and float(custom_orig or 0) > 0
+                    else p.get("original_price")
+                )
+                resolved_img = (ad_card.get("image") or "").strip() if is_single else ""
                 expanded_slides.append({
                     "id": pid,
                     "ad_id": ad_card["id"],
                     "kind": "product",
                     "ad_source": "product",
-                    "name": p.get("name") or ad_card.get("title") or "Featured Style",
-                    "title": p.get("name") or ad_card.get("title") or "Featured Style",
-                    "subtitle": p.get("category") or ad_card.get("subtitle") or "Kurtis",
-                    "price": p.get("price"),
-                    "original_price": p.get("original_price"),
+                    "name": (custom_title if is_single and custom_title else p.get("name")) or "Featured Style",
+                    "title": (custom_title if is_single and custom_title else p.get("name")) or "Featured Style",
+                    "subtitle": (custom_sub if is_single and custom_sub else (p.get("category") or custom_sub)) or "Kurtis",
+                    "price": resolved_price,
+                    "original_price": resolved_orig,
                     "discount_percentage": p.get("discount_percentage") or 0,
-                    "image": p.get("image") or ad_card.get("image") or "",
+                    "image": resolved_img or p.get("image") or ad_card.get("image") or "",
                     "category": p.get("category") or "Kurtis",
                     "deal_type": p.get("deal_type"),
-                    "badge": ad_card.get("badge") or (f"{p.get('discount_percentage')}% OFF" if p.get("discount_percentage") else "FEATURED"),
+                    "badge": ad_card.get("badge") or ("BUY 1 GET 1 FREE" if p.get("deal_type") == "bogo" else (f"{p.get('discount_percentage')}% OFF" if p.get("discount_percentage") else "FEATURED")),
                     "cta_text": ad_card.get("cta_text") or "Shop Now",
                     "link": p.get("link") or f"/product/{pid}",
                     "stock": p.get("stock", 0),

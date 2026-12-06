@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { broadcastCacheInvalidation } from "../utils/cacheSync";
 import {
   Plus,
   Trash2,
@@ -67,6 +68,8 @@ const DEFAULT_AD_FORM = {
   promo_message: "",
   badge: "SPECIAL DEAL",
   cta_text: "Shop Now",
+  price: "",
+  original_price: "",
   link: "/category/sale",
   open_in_new_tab: false,
   placement: "below_hero",
@@ -349,11 +352,13 @@ const AdvertisementManagement = () => {
       mobile_image: ad.mobile_image || "",
       video_url: ad.video_url || "",
       video_poster_url: ad.video_poster_url || "",
-      title: ad.title || "",
-      subtitle: ad.subtitle || "",
+      title: ad.title || ad.products?.[0]?.name || "",
+      subtitle: ad.subtitle || ad.products?.[0]?.category || "",
       promo_message: ad.promo_message || "",
       badge: ad.badge || "",
       cta_text: ad.cta_text ?? "",
+      price: ad.price ?? ad.products?.[0]?.price ?? "",
+      original_price: ad.original_price ?? ad.products?.[0]?.original_price ?? "",
       link: ad.link || "/category/sale",
       order: ad.order || 0,
       priority: ad.priority || 0,
@@ -476,8 +481,13 @@ const AdvertisementManagement = () => {
         : `${API_BASE}/advertisements/`;
       const method = editingAd ? "PUT" : "POST";
 
+      const parsedPrice = formData.price !== "" && formData.price !== null && formData.price !== undefined ? Number(formData.price) : null;
+      const parsedOrigPrice = formData.original_price !== "" && formData.original_price !== null && formData.original_price !== undefined ? Number(formData.original_price) : null;
+
       const payload = {
         ...formData,
+        price: Number.isFinite(parsedPrice) ? parsedPrice : null,
+        original_price: Number.isFinite(parsedOrigPrice) ? parsedOrigPrice : null,
         media_type:
           adType === "video" ? "video" :
           adType === "text" ? "text" :
@@ -505,6 +515,7 @@ const AdvertisementManagement = () => {
         fetchCampaignData();
         fetchAnalytics();
         window.dispatchEvent(new Event("np_cache_invalidated"));
+        broadcastCacheInvalidation(["advertisements", "all"]);
       } else {
         const data = await res.json().catch(() => ({}));
         const msg = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail;
@@ -1126,11 +1137,30 @@ const AdvertisementManagement = () => {
                     <div className="p-4 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <h4 className="font-serif font-bold text-stone-900 text-sm line-clamp-1">
-                          {ad.name || ad.title || "Untitled Advertisement"}
+                          {ad.name || ad.title || ad.products?.[0]?.name || "Untitled Advertisement"}
                         </h4>
                         <span className="text-[10px] font-mono text-stone-400 shrink-0">{ad.placement}</span>
                       </div>
-                      {ad.subtitle && <p className="text-xs text-stone-500 line-clamp-2">{ad.subtitle}</p>}
+                      {(ad.subtitle || ad.products?.[0]?.category) && (
+                        <p className="text-xs text-stone-500 line-clamp-2">{ad.subtitle || ad.products?.[0]?.category}</p>
+                      )}
+                      {(() => {
+                        const displayPrice = Number(ad.price ?? ad.products?.[0]?.price ?? 0);
+                        const displayOrig = Number(ad.original_price ?? ad.products?.[0]?.original_price ?? 0);
+                        if (displayPrice <= 0) return null;
+                        return (
+                          <div className="flex items-center gap-2 text-xs">
+                            <span className="font-mono font-bold text-[#780016]">
+                              ₹{displayPrice.toLocaleString("en-IN")}
+                            </span>
+                            {displayOrig > displayPrice && (
+                              <span className="font-mono text-stone-400 line-through text-[11px]">
+                                ₹{displayOrig.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div className="flex items-center justify-between text-[11px] text-stone-500">
                         <span>{ad.impressions || 0} views • {ad.clicks || 0} clicks</span>
                         <span className="font-mono font-bold text-[#780016]">
@@ -1283,15 +1313,47 @@ const AdvertisementManagement = () => {
                                 onChange={() => {
                                   const prev = formData.product_ids || [];
                                   const next = checked ? prev.filter((id) => id !== pid) : [...prev, pid];
+                                  const prevFirst = catalogProducts.find((cp) => String(cp.id || cp._id) === prev[0]);
                                   const firstProd = catalogProducts.find((cp) => String(cp.id || cp._id) === next[0]);
                                   const autoImg = firstProd ? (firstProd.images?.[0] || firstProd.image || "") : "";
                                   const autoLink = next[0] ? `/product/${next[0]}` : "/category/sale";
-                                  setFormData((fd) => ({
-                                    ...fd,
-                                    product_ids: next,
-                                    image: !checked && !fd.image ? autoImg : (next.length === 0 ? "" : fd.image || autoImg),
-                                    link: !fd.link || fd.link === "/category/sale" || fd.link.startsWith("/product/") ? autoLink : fd.link,
-                                  }));
+                                  const autoTitle = firstProd ? (firstProd.name || "") : "";
+                                  const autoSub = firstProd
+                                    ? ([firstProd.category, firstProd.fabric, firstProd.deal_text].filter(Boolean).join(" • ") || firstProd.short_description || "")
+                                    : "";
+                                  const firstPrice = firstProd ? Number(firstProd.price || 0) : 0;
+                                  const firstOrig = firstProd ? Number(firstProd.original_price || 0) : 0;
+                                  const discPct = firstOrig > firstPrice && firstPrice > 0
+                                    ? Math.round(((firstOrig - firstPrice) / firstOrig) * 100)
+                                    : 0;
+                                  const autoBadge = firstProd
+                                    ? (firstProd.deal_type === "bogo"
+                                        ? "BUY 1 GET 1 FREE"
+                                        : discPct > 0
+                                        ? `${discPct}% OFF`
+                                        : "FEATURED")
+                                    : "SPECIAL DEAL";
+                                  setFormData((fd) => {
+                                    const shouldSyncTitle = !fd.title || (prevFirst && fd.title === prevFirst.name) || next.length === 0;
+                                    const prevAutoSub = prevFirst
+                                      ? ([prevFirst.category, prevFirst.fabric, prevFirst.deal_text].filter(Boolean).join(" • ") || prevFirst.short_description || "")
+                                      : "";
+                                    const shouldSyncSub = !fd.subtitle || fd.subtitle === prevAutoSub || next.length === 0;
+                                    const shouldSyncImg = !fd.image || (prevFirst && fd.image === (prevFirst.images?.[0] || prevFirst.image || "")) || next.length === 0;
+                                    const shouldSyncPrice = fd.price === "" || fd.price === null || fd.price === undefined || (prevFirst && Number(fd.price) === Number(prevFirst.price || 0)) || next.length === 0;
+                                    const shouldSyncOrig = fd.original_price === "" || fd.original_price === null || fd.original_price === undefined || (prevFirst && Number(fd.original_price) === Number(prevFirst.original_price || 0)) || next.length === 0;
+                                    return {
+                                      ...fd,
+                                      product_ids: next,
+                                      title: shouldSyncTitle ? autoTitle : fd.title,
+                                      subtitle: shouldSyncSub ? autoSub : fd.subtitle,
+                                      badge: firstProd && (!fd.badge || fd.badge === "SPECIAL DEAL" || fd.badge === "FEATURED") ? autoBadge : fd.badge,
+                                      price: shouldSyncPrice ? (firstProd ? (firstProd.price ?? "") : "") : fd.price,
+                                      original_price: shouldSyncOrig ? (firstProd ? (firstProd.original_price ?? "") : "") : fd.original_price,
+                                      image: shouldSyncImg ? autoImg : fd.image,
+                                      link: !fd.link || fd.link === "/category/sale" || fd.link.startsWith("/product/") ? autoLink : fd.link,
+                                    };
+                                  });
                                 }}
                                 className="accent-[#780016]"
                               />
@@ -1575,25 +1637,53 @@ const AdvertisementManagement = () => {
 
               <div>
                 <label className="block font-bold text-stone-700 mb-1">
-                  Title {["image", "video", "custom_creative"].includes(formData.advertisement_type) ? "(Optional)" : ""}
+                  Title {formData.ad_source === "product" || ["image", "video", "custom_creative"].includes(formData.advertisement_type) ? "(Optional — auto-filled from selected product)" : ""}
                 </label>
                 <input
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-medium"
-                  placeholder="Optional heading"
+                  placeholder={formData.ad_source === "product" ? "Auto-filled from selected product (editable)" : "Optional heading"}
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-stone-700 mb-1">Subtitle</label>
+                <label className="block font-bold text-stone-700 mb-1">Subtitle / Details</label>
                 <input
                   type="text"
                   value={formData.subtitle}
                   onChange={(e) => setFormData({ ...formData, subtitle: e.target.value })}
                   className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900"
+                  placeholder={formData.ad_source === "product" ? "Auto-filled product category & details (editable)" : "Optional subtitle or offer details"}
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Sale / Display Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={formData.price ?? ""}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-mono"
+                    placeholder="Auto from product (editable)"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-stone-700 mb-1">Original / MRP Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={formData.original_price ?? ""}
+                    onChange={(e) => setFormData({ ...formData, original_price: e.target.value })}
+                    className="w-full bg-stone-50 border border-stone-300 rounded-xl px-3 py-2 text-stone-900 font-mono"
+                    placeholder="Auto MRP (editable)"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1812,11 +1902,23 @@ const AdvertisementManagement = () => {
                               <h4 className="text-base sm:text-lg font-bold font-serif line-clamp-1">
                                 {title}
                               </h4>
-                              {price && (
-                                <p className="text-sm font-bold text-amber-300 font-mono mt-0.5">
-                                  ₹{Number(price).toLocaleString("en-IN")}
-                                </p>
-                              )}
+                              <div className="flex items-center gap-2.5 mt-0.5">
+                                {Number(price) > 0 && (
+                                  <span className="text-sm font-bold text-amber-300 font-mono">
+                                    ₹{Number(price).toLocaleString("en-IN")}
+                                  </span>
+                                )}
+                                {Number(chosenItem?.original_price) > Number(price) && (
+                                  <span className="text-xs text-stone-300 line-through font-mono">
+                                    ₹{Number(chosenItem.original_price).toLocaleString("en-IN")}
+                                  </span>
+                                )}
+                                {chosenItem?.subtitle && (
+                                  <span className="text-xs text-stone-300 line-clamp-1">
+                                    • {chosenItem.subtitle}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1867,11 +1969,23 @@ const AdvertisementManagement = () => {
                                 <h4 className="text-base sm:text-lg font-bold font-serif line-clamp-1">
                                   {title}
                                 </h4>
-                                {price && (
-                                  <p className="text-sm font-bold text-amber-300 font-mono mt-0.5">
-                                    ₹{Number(price).toLocaleString("en-IN")}
-                                  </p>
-                                )}
+                                <div className="flex items-center gap-2.5 mt-0.5">
+                                  {Number(price) > 0 && (
+                                    <span className="text-sm font-bold text-amber-300 font-mono">
+                                      ₹{Number(price).toLocaleString("en-IN")}
+                                    </span>
+                                  )}
+                                  {Number(curr.original_price) > Number(price) && (
+                                    <span className="text-xs text-stone-300 line-through font-mono">
+                                      ₹{Number(curr.original_price).toLocaleString("en-IN")}
+                                    </span>
+                                  )}
+                                  {curr.subtitle && (
+                                    <span className="text-xs text-stone-300 line-clamp-1">
+                                      • {curr.subtitle}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
                           </>
