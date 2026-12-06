@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, X, Sparkles, ArrowRight } from "lucide-react
 import { Link, useNavigate } from "react-router-dom";
 import { NariHeadingDecoration } from "./NariHeadingDecoration";
 import { resolveImageUrl } from "../utils/imageUrl";
+import SmartImage from "./SmartImage";
 
 const API_BASE = import.meta.env.VITE_API_URL || "https://naripehnawa.com:7100";
 
@@ -253,22 +254,20 @@ const HeroSection = () => {
               >
                 {/* Background image with slow Ken Burns zoom */}
                 {resolvedSrc ? (
-                  <img
+                  <SmartImage
                     key={imgKey}
                     src={resolvedSrc}
                     alt={slide.alt || slide.title || "Nari Pehnawa"}
+                    wrapperClassName="w-full h-full"
                     className={`w-full h-full object-cover object-top ${
                       isCurrent ? "hero-kenburns-zoom" : isPrev ? "hero-kenburns-hold" : ""
                     }`}
+                    sizes="100vw"
                     width={1920}
                     height={720}
                     fetchPriority={i === 0 ? "high" : "low"}
                     loading={i === 0 ? "eager" : "lazy"}
                     decoding={i === 0 ? "sync" : "async"}
-                    onError={(e) => {
-                      e.target.onerror = null;
-                      e.target.style.display = "none";
-                    }}
                   />
                 ) : (
                   <div className="w-full h-full bg-stone-200 flex items-center justify-center text-stone-400 text-xs">

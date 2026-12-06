@@ -83,7 +83,8 @@ export const resolveImageUrl = (img, fallback = DEFAULT_FALLBACK_IMAGE, version 
  */
 export const buildResponsiveSrcSet = (resolvedUrl) => {
   if (!resolvedUrl || typeof resolvedUrl !== "string") return undefined;
-  const match = resolvedUrl.match(/^(https?:\/\/[^/]+)?(\/api)?\/uploads\/([a-f0-9]{16,40})\.webp(\?.*)?$/i);
+  // Only 20-char content-hashed uploads have generated _400w.webp variants in /uploads/variants/
+  const match = resolvedUrl.match(/^(https?:\/\/[^/]+)?(\/api)?\/uploads\/([a-f0-9]{20})\.webp(\?.*)?$/i);
   if (!match) return undefined;
   const origin = match[1] || "";
   const apiPrefix = match[2] || "/api";

@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { ImageOff } from "lucide-react";
 import { resolveImageUrl, buildResponsiveSrcSet } from "../utils/imageUrl";
+
+const MAX_RETRIES = 2;
 
 /**
  * Production image component:
  * - Shows a neutral skeleton while loading.
+ * - Immediately marks already-cached images (`complete && naturalWidth > 0`) as loaded so cards never stay white/hidden.
  * - Uses responsive srcSet variants when available, with automatic fallback to primary src.
- * - Shows a clean neutral error state if the image fails to load (never swaps to a dummy/old image).
- * - Resets state whenever `src` changes so stale images never linger across product navigation.
+ * - Retries transient network errors up to 2 times with backoff and logs failed URLs for debugging.
+ * - Shows a clean neutral error state only after retries fail (never swaps to a dummy/old image).
  */
 export default function SmartImage({
   src,
@@ -26,15 +29,38 @@ export default function SmartImage({
 }) {
   const resolved = resolveImageUrl(src, "", version);
   const computedSrcSet = externalSrcSet || buildResponsiveSrcSet(resolved);
+  const imgRef = useRef(null);
+  const retryTimerRef = useRef(null);
+
   const [status, setStatus] = useState(resolved ? "loading" : "error");
   const [disableSrcSet, setDisableSrcSet] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     setStatus(resolved ? "loading" : "error");
     setDisableSrcSet(false);
+    setRetryCount(0);
+    return () => {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
   }, [resolved]);
 
+  useLayoutEffect(() => {
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus("loaded");
+    }
+  }, [resolved, disableSrcSet, retryCount]);
+
   const activeSrcSet = !disableSrcSet ? computedSrcSet : undefined;
+  const activeSrc =
+    retryCount > 0 && resolved && !resolved.startsWith("data:") && !resolved.startsWith("blob:")
+      ? `${resolved}${resolved.includes("?") ? "&" : "?"}_r=${retryCount}`
+      : resolved;
 
   return (
     <div className={`relative overflow-hidden ${wrapperClassName}`}>
@@ -56,8 +82,9 @@ export default function SmartImage({
         </div>
       ) : (
         <img
-          key={`${resolved}-${disableSrcSet ? "primary" : "srcset"}`}
-          src={resolved}
+          ref={imgRef}
+          key={`${resolved}-${disableSrcSet ? "primary" : "srcset"}-${retryCount}`}
+          src={activeSrc}
           srcSet={activeSrcSet}
           sizes={activeSrcSet ? (sizes || "(max-width: 640px) 50vw, 400px") : undefined}
           alt={alt}
@@ -71,6 +98,14 @@ export default function SmartImage({
               setDisableSrcSet(true);
               return;
             }
+            if (retryCount < MAX_RETRIES) {
+              const nextRetry = retryCount + 1;
+              retryTimerRef.current = setTimeout(() => {
+                setRetryCount(nextRetry);
+              }, nextRetry * 500);
+              return;
+            }
+            console.warn(`[SmartImage] Failed to load image after ${MAX_RETRIES} retries:`, resolved);
             setStatus("error");
             if (externalOnError) externalOnError(e);
           }}

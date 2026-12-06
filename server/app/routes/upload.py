@@ -354,7 +354,7 @@ async def upload_review_image(
         f.write(content)
 
     return {
-        "url": f"/uploads/{filename}",
+        "url": f"/api/uploads/{filename}",
         "filename": filename,
         "size_kb": round(len(content) / 1024, 1),
     }
@@ -393,7 +393,7 @@ async def upload_user_avatar(
     with open(dest, "wb") as f:
         f.write(content)
 
-    avatar_url = f"/uploads/{filename}"
+    avatar_url = f"/api/uploads/{filename}"
 
     # Auto-update avatar in user record
     try:

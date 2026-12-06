@@ -43,7 +43,17 @@ class RangeStaticFiles(StaticFiles):
             return response
 
         response.headers.setdefault("Accept-Ranges", "bytes")
-        response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        clean_path = (path or "").lstrip("/")
+        is_content_hashed = (
+            clean_path.startswith("variants/")
+            or (len(clean_path) >= 25 and clean_path[20:25] == ".webp")
+        )
+        cache_val = (
+            "public, max-age=31536000, immutable"
+            if is_content_hashed
+            else "public, max-age=3600, must-revalidate"
+        )
+        response.headers["Cache-Control"] = cache_val
         request_range = Headers(scope=scope).get("range")
         if not request_range or scope.get("method", "GET").upper() not in {"GET", "HEAD"}:
             return response
