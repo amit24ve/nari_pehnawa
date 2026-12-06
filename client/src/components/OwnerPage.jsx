@@ -71,14 +71,6 @@ const DEFAULT_OWNER_DATA = {
   ]
 };
 
-const TRUST_ICONS = [
-  ShieldCheck,
-  Scale,
-  Sparkles,
-  PackageCheck,
-  HeartHandshake
-];
-
 const PROCESS_STEPS = [
   {
     step: "01",
