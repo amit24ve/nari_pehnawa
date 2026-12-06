@@ -347,6 +347,13 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
     };
 
     fetchProducts();
+    const onInvalidate = () => fetchProducts();
+    window.addEventListener("np_cache_invalidated", onInvalidate);
+    window.addEventListener("np_announcements_updated", onInvalidate);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", onInvalidate);
+      window.removeEventListener("np_announcements_updated", onInvalidate);
+    };
   }, [slug]);
 
   // ── Dynamic filter config derived from fetched products ──────

@@ -51,6 +51,7 @@ const Navbar = () => {
   const { wishlistCount } = useWishlist();
   const { cartCount, cartTotal } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isPoliciesOpen, setIsPoliciesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
@@ -1215,7 +1216,15 @@ const Navbar = () => {
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
-                      All Products / Shop
+                      All Products
+                    </Link>
+
+                    <Link
+                      to="/category/sale"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                    >
+                      Shop &amp; Offers
                     </Link>
 
                     {/* NEW ARRIVALS — expandable submenu */}
@@ -1236,13 +1245,37 @@ const Navbar = () => {
                       <ChevronRight className="w-4 h-4 text-gray-400" />
                     </button>
 
-                    {/* OFFERS & PROMOTIONS */}
+                    {/* ABOUT US (once) */}
                     <Link
-                      to="/category/sale"
+                      to="/about"
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
-                      Offers &amp; Promotions
+                      About Us
+                    </Link>
+
+                    {/* CONTACT US (once) */}
+                    <Link
+                      to="/support/contact-us"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                    >
+                      Contact Us
+                    </Link>
+
+                    {/* WISHLIST (once, inside drawer) */}
+                    <Link
+                      to="/wishlist"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Heart className="w-4 h-4 text-[#8B0000]" />
+                        Wishlist
+                      </span>
+                      {wishlistCount > 0 && (
+                        <span className="text-xs font-semibold text-gray-500">{wishlistCount}</span>
+                      )}
                     </Link>
 
                     {/* TRACK ORDER */}
@@ -1255,29 +1288,36 @@ const Navbar = () => {
                       Track Order
                     </Link>
 
-                    {/* POLICY & SUPPORT */}
-                    <div className="px-5 pt-4 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                      Information &amp; Policies
-                    </div>
-                    {[
-                      { to: "/about", label: "About Us" },
-                      { to: "/support/contact-us", label: "Contact Us" },
-                      { to: "/support/faqs", label: "Help / Support" },
-                      { to: "/support/shipping-delivery", label: "Shipping Policy" },
-                      { to: "/support/refund-policy", label: "Return & Refund Policy" },
-                      { to: "/support/privacy-policy", label: "Privacy Policy" },
-                      { to: "/support/terms-conditions", label: "Terms & Conditions" },
-                    ].map((item) => (
-                      <Link
-                        key={item.to}
-                        to={item.to}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center justify-between px-5 py-2.5 text-xs font-semibold text-gray-700 border-b border-gray-100 hover:bg-[#fff5f5] hover:text-[#8B0000] transition-colors"
-                      >
-                        {item.label}
-                        <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
-                      </Link>
-                    ))}
+                    {/* INFORMATION & POLICIES — single expandable section */}
+                    <button
+                      type="button"
+                      onClick={() => setIsPoliciesOpen((v) => !v)}
+                      className="w-full flex items-center justify-between px-5 py-3 text-xs font-bold uppercase tracking-widest text-gray-500 border-b border-gray-100 hover:bg-gray-50 transition-colors cursor-pointer"
+                    >
+                      <span>Information &amp; Policies</span>
+                      <ChevronDown className={`w-4 h-4 transition-transform ${isPoliciesOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {isPoliciesOpen && (
+                      <div className="bg-gray-50/70">
+                        {[
+                          { to: "/support/faqs", label: "Help / Support" },
+                          { to: "/support/shipping-delivery", label: "Shipping Policy" },
+                          { to: "/support/refund-policy", label: "Return & Refund Policy" },
+                          { to: "/support/privacy-policy", label: "Privacy Policy" },
+                          { to: "/support/terms-conditions", label: "Terms & Conditions" },
+                        ].map((item) => (
+                          <Link
+                            key={item.to}
+                            to={item.to}
+                            onClick={() => setIsMobileMenuOpen(false)}
+                            className="flex items-center justify-between px-7 py-2.5 text-xs font-semibold text-gray-700 border-b border-gray-100 hover:text-[#8B0000] transition-colors"
+                          >
+                            {item.label}
+                            <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
+                          </Link>
+                        ))}
+                      </div>
+                    )}
                   </nav>
 
                   {isAdmin ? (

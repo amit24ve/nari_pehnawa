@@ -227,9 +227,10 @@ def _hydrate_ad_products(db, ad_doc: dict) -> List[dict]:
 
 def _sync_product_ad_to_slider(db, doc: dict) -> None:
     """
-    When an Internal Product-Based Advertisement is created/updated as active,
-    automatically populate its primary image if unset and sync its product_ids
-    into ad_slider_campaign without creating duplicates.
+    When an Internal Product-Based Advertisement is created/updated,
+    automatically populate its primary image from its first active product if unset.
+    Does NOT write into ad_slider_campaign.selected_product_ids so unchecking or
+    deactivating an ad removes its products immediately.
     """
     if (doc.get("ad_source") or "external").strip().lower() != "product":
         return
@@ -238,30 +239,6 @@ def _sync_product_ad_to_slider(db, doc: dict) -> None:
         doc["image"] = prods[0].get("image") or ""
         if doc.get("_id"):
             db["advertisements"].update_one({"_id": doc["_id"]}, {"$set": {"image": doc["image"]}})
-
-    placement = (doc.get("placement") or "below_hero").strip().lower()
-    if doc.get("is_active") and doc.get("status") == "active" and placement in ("below_hero", "homepage_slider", ""):
-        cfg = db["admin_settings"].find_one({"key": "ad_slider_campaign"}) or {}
-        existing_ids = [str(x) for x in (cfg.get("selected_product_ids") or []) if str(x).strip()]
-        seen = set(existing_ids)
-        merged = list(existing_ids)
-        for pid in (doc.get("product_ids") or []):
-            spid = str(pid).strip()
-            if spid and spid not in seen:
-                seen.add(spid)
-                merged.append(spid)
-        db["admin_settings"].update_one(
-            {"key": "ad_slider_campaign"},
-            {
-                "$set": {
-                    "key": "ad_slider_campaign",
-                    "is_enabled": True,
-                    "selected_product_ids": merged,
-                    "updated_at": now_utc(),
-                }
-            },
-            upsert=True,
-        )
 
 
 def _parse_ad_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
@@ -691,41 +668,42 @@ def get_slider_products(
             "updated_at": str(ad.get("updated_at") or ad.get("created_at") or ""),
         })
 
-    # 2. Admin-selected product list
+    # 2. Fetch ALL eligible active products from the live catalog (ordered with any admin-pinned items first, then newest)
     selected_pids = config.get("selected_product_ids") or []
     valid_oids = [ObjectId(pid) for pid in selected_pids if ObjectId.is_valid(pid)]
 
+    query: dict = {
+        "is_active": {"$ne": False},
+        "is_deleted": {"$ne": True},
+        "status": {"$ne": "draft"},
+        "approval_status": {"$in": [None, "approved", "active"]},
+    }
+
+    cat_filter = category or config.get("category_filter")
+    if cat_filter and cat_filter != "all":
+        query["category"] = cat_filter
+
+    dt_filter = deal_type or config.get("deal_type_filter")
+    if dt_filter and dt_filter != "all":
+        query["deal_type"] = dt_filter
+
+    min_p = min_price if min_price is not None else config.get("min_price")
+    max_p = max_price if max_price is not None else config.get("max_price")
+    if min_p is not None or max_p is not None:
+        price_cond = {}
+        if min_p is not None:
+            price_cond["$gte"] = float(min_p)
+        if max_p is not None:
+            price_cond["$lte"] = float(max_p)
+        query["price"] = price_cond
+
+    prods_cursor = list(db["products"].find(query).sort("created_at", -1).limit(max(1, min(limit, 200))))
+    order_map = {str(oid): idx for idx, oid in enumerate(valid_oids)}
+    if order_map:
+        prods_cursor.sort(key=lambda p: (0, order_map[str(p["_id"])]) if str(p["_id"]) in order_map else (1, 0))
+
     slider_items = []
-    if valid_oids:
-        query: dict = {
-            "_id": {"$in": valid_oids},
-            "is_active": {"$ne": False},
-            "status": {"$ne": "draft"},
-            "approval_status": {"$in": [None, "approved", "active"]},
-        }
-
-        cat_filter = category or config.get("category_filter")
-        if cat_filter and cat_filter != "all":
-            query["category"] = cat_filter
-
-        dt_filter = deal_type or config.get("deal_type_filter")
-        if dt_filter and dt_filter != "all":
-            query["deal_type"] = dt_filter
-
-        min_p = min_price if min_price is not None else config.get("min_price")
-        max_p = max_price if max_price is not None else config.get("max_price")
-        if min_p is not None or max_p is not None:
-            price_cond = {}
-            if min_p is not None:
-                price_cond["$gte"] = float(min_p)
-            if max_p is not None:
-                price_cond["$lte"] = float(max_p)
-            query["price"] = price_cond
-
-        prods_cursor = list(db["products"].find(query))
-        order_map = {str(oid): idx for idx, oid in enumerate(valid_oids)}
-        prods_cursor.sort(key=lambda p: order_map.get(str(p["_id"]), 999))
-
+    if prods_cursor:
         for p in prods_cursor:
             pid = str(p["_id"])
             name = p.get("name", "Boutique Style").strip()

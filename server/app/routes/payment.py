@@ -358,19 +358,10 @@ def _validate_and_recalculate_order_pricing(order_data: dict, db, user_id: Optio
         item["product_name"] = item.get("product_name") or prod.get("name")
         item["product_image"] = item.get("product_image") or prod.get("image") or ""
 
-        # Check BOGO strictly from DB product (including schedule & visibility)
-        from app.routes.product import _auto_expire_product_deals, _parse_iso_datetime
+        # Check BOGO strictly from single source of truth (product schedule, visibility & active campaign)
+        from app.routes.product import _auto_expire_product_deals, _is_bogo_offer_active
         _auto_expire_product_deals(db)
-        is_bogo_type = (
-            str(prod.get("deal_type") or "").lower() == "bogo"
-            or "bogo" in str(prod.get("deal_text") or "").lower()
-        )
-        now_dt = datetime.now(timezone.utc)
-        start_dt = _parse_iso_datetime(prod.get("bogo_start_date"))
-        end_dt = _parse_iso_datetime(prod.get("bogo_end_date"))
-        within_schedule = (not start_dt or now_dt >= start_dt) and (not end_dt or now_dt <= end_dt)
-        is_visible = prod.get("offer_visibility") is not False
-        is_bogo = is_bogo_type and within_schedule and is_visible
+        is_bogo = _is_bogo_offer_active(db, prod)
         if is_bogo:
             for _ in range(qty):
                 bogo_qualifying_prices.append(db_price)

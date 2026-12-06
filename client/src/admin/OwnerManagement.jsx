@@ -248,6 +248,7 @@ const OwnerManagement = () => {
       const data = await res.json();
       if (res.ok && data.success && data.image) {
         setOwnerData((prev) => ({ ...prev, image: data.image }));
+        window.dispatchEvent(new Event("np_cache_invalidated"));
         setMessage({
           type: "success",
           text: "Owner photograph uploaded and updated successfully!"
@@ -284,6 +285,7 @@ const OwnerManagement = () => {
 
       const data = await res.json();
       if (res.ok) {
+        window.dispatchEvent(new Event("np_cache_invalidated"));
         setMessage({
           type: "success",
           text: "Owner & Founder profile updated successfully! The live page is now updated."
@@ -469,7 +471,7 @@ const OwnerManagement = () => {
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Brand Tagline
+                  Owner Introduction / Tagline
                 </label>
                 <input
                   type="text"
@@ -479,75 +481,19 @@ const OwnerManagement = () => {
                   className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#C59B27]" />
-                  <span>Roots &amp; Regional Heritage</span>
-                </label>
-                <input
-                  type="text"
-                  value={ownerData.origin}
-                  onChange={(e) => handleInputChange("origin", e.target.value)}
-                  placeholder="e.g. Deoria & Sultanpur, Uttar Pradesh"
-                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                  <GraduationCap className="w-3.5 h-3.5 text-[#C59B27]" />
-                  <span>Education &amp; Background</span>
-                </label>
-                <input
-                  type="text"
-                  value={ownerData.education}
-                  onChange={(e) => handleInputChange("education", e.target.value)}
-                  placeholder="e.g. Bachelor of Arts (B.A.) • Rishi Raj Mahavidyalaya, Katka, Sultanpur (RMLAU)"
-                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-[#C59B27]" />
-                  <span>Craft Expertise</span>
-                </label>
-                <input
-                  type="text"
-                  value={ownerData.craft_expertise}
-                  onChange={(e) => handleInputChange("craft_expertise", e.target.value)}
-                  placeholder="e.g. Direct Loom Curation & Pure Cotton Quality Testing"
-                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                  <Heart className="w-3.5 h-3.5 text-[#C59B27]" />
-                  <span>Core Mission</span>
-                </label>
-                <input
-                  type="text"
-                  value={ownerData.core_mission}
-                  onChange={(e) => handleInputChange("core_mission", e.target.value)}
-                  placeholder="e.g. Women Self-Reliance, Artisan Empowerment & Accessible Luxury"
-                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-                />
-              </div>
             </div>
 
-            {/* Featured Quote / My Dream */}
+            {/* Owner Thoughts / Personal Message */}
             <div className="pt-2 border-t border-slate-100">
               <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                 <Quote className="w-3.5 h-3.5 text-[#780016]" />
-                <span>Featured Personal Quote / My Dream (Prominent Display)</span>
+                <span>Owner Thoughts / Personal Message</span>
               </label>
               <textarea
                 rows={3}
                 value={ownerData.quote}
                 onChange={(e) => handleInputChange("quote", e.target.value)}
-                placeholder="Enter personal vision quote from the owner..."
+                placeholder="Enter personal thoughts or message from the owner..."
                 className="w-full p-3 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
               />
             </div>
@@ -620,190 +566,6 @@ const OwnerManagement = () => {
                   disabled={ownerData.story_paragraphs.length <= 1}
                   className="p-2 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer mt-2"
                   title="Remove this paragraph"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ── PILLARS OF TRUST SECTION ── */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Customer Trust &amp; Authenticity Guarantees</span>
-            </h3>
-            <button
-              type="button"
-              onClick={handleAddTrustItem}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#780016] hover:text-[#5A0010] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Trust Pillar</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Trust Section Title
-              </label>
-              <input
-                type="text"
-                value={ownerData.trust_title}
-                onChange={(e) => handleInputChange("trust_title", e.target.value)}
-                placeholder="The Pillars of Uncompromising Trust"
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Trust Section Subtitle
-              </label>
-              <input
-                type="text"
-                value={ownerData.trust_subtitle}
-                onChange={(e) => handleInputChange("trust_subtitle", e.target.value)}
-                placeholder="Every thread, every silhouette, and every promise backed by our personal founder commitment."
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            {ownerData.trust_items.map((item, idx) => (
-              <div
-                key={idx}
-                className="p-3.5 bg-emerald-50/40 rounded-xl border border-emerald-100 flex flex-col sm:flex-row gap-3 items-start"
-              >
-                <div className="w-full sm:w-1/3">
-                  <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                    Trust Pillar #{idx + 1} Title
-                  </label>
-                  <input
-                    type="text"
-                    value={item.title}
-                    onChange={(e) =>
-                      handleTrustItemChange(idx, "title", e.target.value)
-                    }
-                    placeholder="e.g. 100% Pure Fabric Guarantee"
-                    className="w-full px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <div className="flex-1 w-full">
-                  <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                    Description
-                  </label>
-                  <input
-                    type="text"
-                    value={item.desc}
-                    onChange={(e) =>
-                      handleTrustItemChange(idx, "desc", e.target.value)
-                    }
-                    placeholder="Details about this trust pillar..."
-                    className="w-full px-3 py-1.5 text-xs text-slate-800 bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveTrustItem(idx)}
-                  disabled={ownerData.trust_items.length <= 1}
-                  className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer self-center mt-4 sm:mt-5"
-                  title="Remove this trust pillar"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Philosophy & Brand Values */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#C59B27]" />
-              <span>Philosophy &amp; Core Brand Principles</span>
-            </h3>
-            <button
-              type="button"
-              onClick={handleAddBrandValue}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#780016] hover:text-[#5A0010] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Principle</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Philosophy Section Title
-              </label>
-              <input
-                type="text"
-                value={ownerData.vision_title}
-                onChange={(e) => handleInputChange("vision_title", e.target.value)}
-                placeholder="Our Guiding Promise"
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Vision Statement
-              </label>
-              <input
-                type="text"
-                value={ownerData.vision_quote}
-                onChange={(e) => handleInputChange("vision_quote", e.target.value)}
-                placeholder="To deliver heirloom-grade, breathable ethnic wear..."
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            {ownerData.brand_values.map((item, idx) => (
-              <div
-                key={idx}
-                className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200 flex flex-col sm:flex-row gap-3 items-start"
-              >
-                <div className="w-full sm:w-1/3">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Principle #{idx + 1} Title
-                  </label>
-                  <input
-                    type="text"
-                    value={item.title}
-                    onChange={(e) =>
-                      handleBrandValueChange(idx, "title", e.target.value)
-                    }
-                    placeholder="e.g. Direct Loom Sourcing"
-                    className="w-full px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <div className="flex-1 w-full">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Description
-                  </label>
-                  <input
-                    type="text"
-                    value={item.desc}
-                    onChange={(e) =>
-                      handleBrandValueChange(idx, "desc", e.target.value)
-                    }
-                    placeholder="Short description of this value..."
-                    className="w-full px-3 py-1.5 text-xs text-slate-800 bg-white rounded-lg border border-slate-200 focus:outline-none focus:border-[#780016]"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveBrandValue(idx)}
-                  disabled={ownerData.brand_values.length <= 1}
-                  className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer self-center mt-4 sm:mt-5"
-                  title="Remove this principle"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

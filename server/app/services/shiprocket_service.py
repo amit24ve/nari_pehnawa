@@ -310,7 +310,7 @@ class ShiprocketService:
             "comment": f"Nari Pehnawa Order {clean_order_num}",
             "billing_customer_name": first_name,
             "billing_last_name": last_name,
-            "billing_address": _clean_str(addr.get("address_line1") or "Station Road", 95),
+            "billing_address": _clean_str(addr.get("address_line1") or "Sultanpur", 95),
             "billing_address_2": _clean_str(addr.get("address_line2") or "", 95),
             "billing_city": _clean_str(addr.get("city") or "Sultanpur", 40),
             "billing_pincode": clean_pincode,

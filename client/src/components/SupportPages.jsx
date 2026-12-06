@@ -210,7 +210,7 @@ export default function SupportPages() {
                   <div>
                     <h4 className="font-bold text-gray-900 font-serif mb-1">Our Location</h4>
                     <p className="text-sm text-gray-600 leading-relaxed font-medium">
-                      Nari Pehnawa,<br />Station Road, Kurebhar,<br />Sultanpur, Uttar Pradesh, India, 228151
+                      Nari Pehnawa,<br />Sultanpur, Uttar Pradesh, India, 228151
                     </p>
                   </div>
                 </div>
@@ -220,12 +220,9 @@ export default function SupportPages() {
                     <Mail className="w-5 h-5" />
                   </div>
                   <div>
-                    <h4 className="font-bold text-gray-900 font-serif mb-1">Support Email &amp; Phone</h4>
+                    <h4 className="font-bold text-gray-900 font-serif mb-1">Support Email</h4>
                     <a href="mailto:support@naripehnawa.com" className="text-sm text-[#E95E82] hover:underline font-medium block">
                       support@naripehnawa.com
-                    </a>
-                    <a href="tel:+919807429743" className="text-sm text-gray-800 hover:underline font-semibold block mt-1">
-                      +91 98074 29743
                     </a>
                     <p className="text-xs text-gray-400 mt-1">We respond to most inquiries within 24 business hours.</p>
                   </div>
