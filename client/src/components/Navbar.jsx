@@ -49,7 +49,7 @@ const Navbar = () => {
   const location = useLocation();
   const { user, logout, isLoginModalOpen, openLoginModal, closeLoginModal, loginModalMode } = useAuth();
   const { wishlistCount } = useWishlist();
-  const { cartCount } = useCart();
+  const { cartCount, cartTotal } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -586,10 +586,10 @@ const Navbar = () => {
 
             {/* ═ Icon Group ═ */}
             <div className="flex items-center gap-0.5 sm:gap-1.5 flex-shrink-0">
-              {/* Mobile: 1. Megaphone SALE Button */}
+              {/* Mobile Megaphone SALE hidden so mobile header keeps ONLY 3 elements: Search, Logo, Hamburger */}
               <Link
                 to="/category/sale"
-                className="lg:hidden relative flex items-center group transition-transform active:scale-95 flex-shrink-0 p-0.5"
+                className="hidden relative items-center group transition-transform active:scale-95 flex-shrink-0 p-0.5"
                 title="Explore Live Festive Sale"
               >
                 <div className="relative flex items-center justify-center p-0.5">
@@ -1169,19 +1169,59 @@ const Navbar = () => {
                   )}
 
                   <nav className="flex-1">
-                    {/* HOME */}
+                    {/* Prominent Mobile Cart Card */}
+                    <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-[#fff5f5] to-white">
+                      <Link
+                        to="/cart"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#8B0000]/20 shadow-xs hover:border-[#8B0000] transition"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-[#8B0000]/10 text-[#8B0000] flex items-center justify-center">
+                            <ShoppingCart className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-gray-900">Shopping Cart</div>
+                            <div className="text-xs text-gray-500">
+                              {cartCount} {cartCount === 1 ? "item" : "items"}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-sm font-black text-[#8B0000]">
+                            ₹{Number(cartTotal || 0).toLocaleString("en-IN")}
+                          </div>
+                          <div className="text-[11px] font-semibold text-gray-500 flex items-center justify-end gap-0.5">
+                            View Cart <ChevronRight className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      </Link>
+                    </div>
+
+                    {/* SHOPPING SECTION */}
+                    <div className="px-5 pt-3 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      Shopping
+                    </div>
                     <Link
                       to="/"
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
                       Home
+                    </Link>
+
+                    <Link
+                      to="/products"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                    >
+                      All Products / Shop
                     </Link>
 
                     {/* NEW ARRIVALS — expandable submenu */}
                     <button
                       onClick={() => setMobileSubmenu("new-arrivals")}
-                      className="w-full flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="w-full flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
                       New Arrivals
                       <ChevronRight className="w-4 h-4 text-gray-400" />
@@ -1190,58 +1230,54 @@ const Navbar = () => {
                     {/* CATEGORY — expandable submenu (lists all real categories) */}
                     <button
                       onClick={() => setMobileSubmenu("category")}
-                      className="w-full flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="w-full flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
-                      Category
+                      Categories
                       <ChevronRight className="w-4 h-4 text-gray-400" />
                     </button>
 
-                    {/* BEST SELLERS */}
+                    {/* OFFERS & PROMOTIONS */}
                     <Link
                       to="/category/sale"
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
-                      Best Sellers
-                    </Link>
-
-                    {/* OUR STORY */}
-                    <Link
-                      to="/owner"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
-                    >
-                      Our Story
-                    </Link>
-
-                    {/* CONTACT */}
-                    <Link
-                      to="/"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
-                    >
-                      Contact
+                      Offers &amp; Promotions
                     </Link>
 
                     {/* TRACK ORDER */}
                     <Link
                       to="/track-order"
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="flex items-center gap-2.5 px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
                       <MapPin className="w-4 h-4 text-gray-500" />
                       Track Order
                     </Link>
 
-                    {/* HELP CENTER */}
-                    <Link
-                      to="/support/faqs"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-5 py-3.5 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
-                    >
-                      <Headphones className="w-4 h-4 text-gray-500" />
-                      Help Center
-                    </Link>
+                    {/* POLICY & SUPPORT */}
+                    <div className="px-5 pt-4 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      Information &amp; Policies
+                    </div>
+                    {[
+                      { to: "/about", label: "About Us" },
+                      { to: "/support/contact-us", label: "Contact Us" },
+                      { to: "/support/faqs", label: "Help / Support" },
+                      { to: "/support/shipping-delivery", label: "Shipping Policy" },
+                      { to: "/support/refund-policy", label: "Return & Refund Policy" },
+                      { to: "/support/privacy-policy", label: "Privacy Policy" },
+                      { to: "/support/terms-conditions", label: "Terms & Conditions" },
+                    ].map((item) => (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex items-center justify-between px-5 py-2.5 text-xs font-semibold text-gray-700 border-b border-gray-100 hover:bg-[#fff5f5] hover:text-[#8B0000] transition-colors"
+                      >
+                        {item.label}
+                        <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
+                      </Link>
+                    ))}
                   </nav>
 
                   {isAdmin ? (
@@ -1297,7 +1333,9 @@ const Navbar = () => {
                       <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">
                         My Account
                       </p>
-                      {userMenuItems.map(({ to, icon, label }) => (
+                      {userMenuItems
+                        .filter((item) => item.to !== "/wishlist")
+                        .map(({ to, icon, label }) => (
                         <Link
                           key={to}
                           to={to}
@@ -1319,16 +1357,30 @@ const Navbar = () => {
                       </button>
                     </div>
                   ) : (
-                    <div className="px-5 py-4 border-t border-gray-100 mt-2">
-                      <button
-                        onClick={() => {
-                          setIsMobileMenuOpen(false);
-                          openLoginModal("", null, "login");
-                        }}
-                        className="flex items-center gap-3 py-3.5 text-sm font-semibold text-gray-700 hover:text-[#8B0000] w-full border-b border-gray-100 text-left cursor-pointer"
-                      >
-                        <UserCircle className="w-5 h-5 text-gray-400" /> Sign In to Account
-                      </button>
+                    <div className="px-5 py-4 border-t border-gray-100 mt-2 space-y-2">
+                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
+                        Account
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          onClick={() => {
+                            setIsMobileMenuOpen(false);
+                            openLoginModal("", null, "login");
+                          }}
+                          className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-[#8B0000] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <UserCircle className="w-4 h-4" /> Login
+                        </button>
+                        <button
+                          onClick={() => {
+                            setIsMobileMenuOpen(false);
+                            openLoginModal("", null, "register");
+                          }}
+                          className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-[#8B0000] text-[#8B0000] text-xs font-bold cursor-pointer"
+                        >
+                          Register
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

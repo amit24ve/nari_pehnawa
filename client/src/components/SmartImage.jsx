@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { ImageOff } from "lucide-react";
-import { resolveImageUrl } from "../utils/imageUrl";
+import { resolveImageUrl, buildResponsiveSrcSet } from "../utils/imageUrl";
 
 /**
  * Production image component:
  * - Shows a neutral skeleton while loading.
+ * - Uses responsive srcSet variants when available, with automatic fallback to primary src.
  * - Shows a clean neutral error state if the image fails to load (never swaps to a dummy/old image).
  * - Resets state whenever `src` changes so stale images never linger across product navigation.
  */
@@ -12,6 +13,8 @@ export default function SmartImage({
   src,
   alt = "",
   version = null,
+  sizes,
+  srcSet: externalSrcSet,
   className = "",
   wrapperClassName = "w-full h-full",
   loading = "lazy",
@@ -22,11 +25,16 @@ export default function SmartImage({
   ...rest
 }) {
   const resolved = resolveImageUrl(src, "", version);
+  const computedSrcSet = externalSrcSet || buildResponsiveSrcSet(resolved);
   const [status, setStatus] = useState(resolved ? "loading" : "error");
+  const [disableSrcSet, setDisableSrcSet] = useState(false);
 
   useEffect(() => {
     setStatus(resolved ? "loading" : "error");
+    setDisableSrcSet(false);
   }, [resolved]);
+
+  const activeSrcSet = !disableSrcSet ? computedSrcSet : undefined;
 
   return (
     <div className={`relative overflow-hidden ${wrapperClassName}`}>
@@ -48,8 +56,10 @@ export default function SmartImage({
         </div>
       ) : (
         <img
-          key={resolved}
+          key={`${resolved}-${disableSrcSet ? "primary" : "srcset"}`}
           src={resolved}
+          srcSet={activeSrcSet}
+          sizes={activeSrcSet ? (sizes || "(max-width: 640px) 50vw, 400px") : undefined}
           alt={alt}
           width={width}
           height={height}
@@ -57,6 +67,10 @@ export default function SmartImage({
           decoding={decoding}
           onLoad={() => setStatus("loaded")}
           onError={(e) => {
+            if (activeSrcSet && !disableSrcSet) {
+              setDisableSrcSet(true);
+              return;
+            }
             setStatus("error");
             if (externalOnError) externalOnError(e);
           }}

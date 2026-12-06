@@ -75,3 +75,20 @@ export const resolveImageUrl = (img, fallback = DEFAULT_FALLBACK_IMAGE, version 
 
   return appendVersion(`${base}${cleanPath}`);
 };
+
+/**
+ * Builds a responsive srcSet string for uploaded content-addressed WebP assets
+ * (`/uploads/{20hex}.webp`). Pairs the lightweight `_400w.webp` variant with
+ * the resolved full image so browsers never pull oversized originals for thumbnails.
+ */
+export const buildResponsiveSrcSet = (resolvedUrl) => {
+  if (!resolvedUrl || typeof resolvedUrl !== "string") return undefined;
+  const match = resolvedUrl.match(/^(https?:\/\/[^/]+)?(\/api)?\/uploads\/([a-f0-9]{16,40})\.webp(\?.*)?$/i);
+  if (!match) return undefined;
+  const origin = match[1] || "";
+  const apiPrefix = match[2] || "/api";
+  const hash = match[3];
+  const qs = match[4] || "";
+  const url400 = `${origin}${apiPrefix}/uploads/variants/${hash}_400w.webp${qs}`;
+  return `${url400} 400w, ${resolvedUrl} 1200w`;
+};

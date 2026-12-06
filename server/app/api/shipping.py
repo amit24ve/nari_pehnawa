@@ -381,6 +381,126 @@ async def courier_serviceability(
     return _serviceability_response(raw)
 
 
+_PINCODE_CACHE: dict = {}
+_PINCODE_CACHE_TTL_SECONDS = 900  # 15 minutes
+
+
+async def _resolve_pickup_postcode_for_product(db, sr: ShiprocketService, product_id: Optional[str] = None) -> tuple[str, str]:
+    """Resolve pickup postcode + nickname from product warehouse, seller, default warehouse, or Shiprocket."""
+    pickup_name = None
+    if product_id:
+        prod = None
+        if ObjectId.is_valid(str(product_id)):
+            prod = db["products"].find_one({"_id": ObjectId(str(product_id))}, {"pickup_location": 1, "seller_id": 1})
+        if not prod:
+            prod = db["products"].find_one({"_id": str(product_id)}, {"pickup_location": 1, "seller_id": 1})
+        if prod:
+            pickup_name = prod.get("pickup_location")
+            if not pickup_name and prod.get("seller_id") and ObjectId.is_valid(str(prod["seller_id"])):
+                seller = db["sellers"].find_one({"_id": ObjectId(str(prod["seller_id"]))}, {"pickup_location": 1, "pincode": 1, "pin_code": 1})
+                if seller:
+                    s_pin = str(seller.get("pincode") or seller.get("pin_code") or "").strip()
+                    if len(s_pin) == 6 and s_pin.isdigit():
+                        return s_pin, str(seller.get("pickup_location") or "Seller")
+                    pickup_name = seller.get("pickup_location")
+
+    if pickup_name:
+        wh = db["warehouses"].find_one({"pickup_location": pickup_name, "is_active": {"$ne": False}})
+        if wh:
+            w_pin = str(wh.get("pincode") or wh.get("pin_code") or "").strip()
+            if len(w_pin) == 6 and w_pin.isdigit():
+                return w_pin, str(wh.get("pickup_location") or pickup_name)
+
+    default_wh = db["warehouses"].find_one({"is_default": True, "is_active": {"$ne": False}}) or db["warehouses"].find_one({"is_active": {"$ne": False}})
+    if default_wh:
+        w_pin = str(default_wh.get("pincode") or default_wh.get("pin_code") or "").strip()
+        if len(w_pin) == 6 and w_pin.isdigit():
+            return w_pin, str(default_wh.get("pickup_location") or "Default")
+
+    # Fallback to Shiprocket registered primary pickup location
+    locations = await sr.get_pickup_locations()
+    configured_name = (shiprocket_pickup_location or "").strip().lower()
+    pickup = next(
+        (loc for loc in locations if str(loc.get("pickup_location") or "").strip().lower() == configured_name),
+        None,
+    ) or next((loc for loc in locations if loc.get("is_primary_location")), None) or (locations[0] if locations else None)
+    p_pin = str((pickup or {}).get("pin_code") or "").strip()
+    if len(p_pin) == 6 and p_pin.isdigit():
+        return p_pin, str((pickup or {}).get("pickup_location") or "Primary")
+    raise HTTPException(status_code=503, detail="Store pickup location is not configured for delivery checks")
+
+
+@router.get("/check-pincode")
+async def check_pincode_serviceability(
+    pincode: str = Query(..., description="6-digit Indian delivery pincode"),
+    product_id: Optional[str] = Query(None),
+    force_refresh: bool = Query(False),
+    sr: ShiprocketService = Depends(get_shiprocket_service),
+):
+    """Public Shiprocket-only delivery pincode serviceability check (never hardcoded)."""
+    import time
+    clean_pin = pincode.strip()
+    if not re.match(r"^[1-9]\d{5}$", clean_pin):
+        raise HTTPException(status_code=422, detail="Please enter a valid 6-digit Indian pincode.")
+
+    db = get_database()
+    try:
+        pickup_postcode, pickup_name = await _resolve_pickup_postcode_for_product(db, sr, product_id=product_id)
+        cache_key = (pickup_postcode, clean_pin)
+        now_ts = time.time()
+        if not force_refresh and cache_key in _PINCODE_CACHE:
+            cached_val, exp = _PINCODE_CACHE[cache_key]
+            if now_ts < exp:
+                return {**cached_val, "cached": True}
+
+        # Check COD=True first; if empty, also check Prepaid (COD=False)
+        raw_cod = await sr.check_serviceability(pickup_postcode, clean_pin, weight=0.5, cod=True)
+        cod_companies = (raw_cod.get("data") or {}).get("available_courier_companies") or []
+        prepaid_companies = cod_companies
+        if not cod_companies:
+            raw_pre = await sr.check_serviceability(pickup_postcode, clean_pin, weight=0.5, cod=False)
+            prepaid_companies = (raw_pre.get("data") or {}).get("available_courier_companies") or []
+
+        all_companies = cod_companies or prepaid_companies
+        if not all_companies:
+            res_payload = {
+                "serviceable": False,
+                "cod_available": False,
+                "prepaid_available": False,
+                "estimated_delivery_date": None,
+                "etd_days": None,
+                "courier_name": None,
+                "pickup_location": pickup_name,
+                "message": "Currently, delivery is not available at this pincode.",
+            }
+            _PINCODE_CACHE[cache_key] = (res_payload, now_ts + _PINCODE_CACHE_TTL_SECONDS)
+            return res_payload
+
+        best = sorted(all_companies, key=lambda c: float(c.get("rate") or 9999))[0]
+        cod_ok = any(bool(c.get("cod") or c.get("is_cod")) for c in cod_companies)
+        etd_raw = best.get("etd") or best.get("estimated_delivery_days")
+        etd_days = str(best.get("estimated_delivery_days") or "").strip() or None
+
+        res_payload = {
+            "serviceable": True,
+            "cod_available": cod_ok,
+            "prepaid_available": True,
+            "estimated_delivery_date": str(best.get("etd")) if best.get("etd") else None,
+            "etd_days": etd_days,
+            "courier_name": best.get("courier_name"),
+            "pickup_location": pickup_name,
+            "message": "Delivery Available",
+        }
+        _PINCODE_CACHE[cache_key] = (res_payload, now_ts + _PINCODE_CACHE_TTL_SECONDS)
+        return res_payload
+    except HTTPException:
+        raise
+    except ShiprocketAPIError as exc:
+        raise HTTPException(status_code=503, detail="Unable to check delivery availability right now. Please try again.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Unable to check delivery availability right now. Please try again.") from exc
+
+
 @router.get("/customer-serviceability", response_model=ServiceabilityResponse)
 async def customer_serviceability(
     delivery_postcode: str = Query(..., pattern=r"^[1-9]\d{5}$"),

@@ -57,6 +57,9 @@ class AdBase(BaseModel):
     end_date: Optional[str] = None
     slide_duration_ms: int = 4500
     transition_effect: Optional[str] = "slide"  # slide | fade | zoom
+    ad_source: Optional[str] = "external"  # external | product
+    product_ids: List[str] = []
+    variant_ids: List[str] = []
     utm_source: Optional[str] = ""
     utm_medium: Optional[str] = ""
     utm_campaign: Optional[str] = ""
@@ -132,23 +135,92 @@ def _fmt(doc: dict) -> dict:
 
 
 def _validate_ad_payload(data: AdBase) -> None:
+    ad_source = (data.ad_source or "external").strip().lower()
     ad_type = (data.advertisement_type or "image_text").strip().lower()
     has_img = bool((data.image or "").strip() or (data.mobile_image or "").strip())
     has_vid = bool((data.video_url or "").strip())
     has_text = bool((data.title or "").strip() or (data.subtitle or "").strip() or (data.promo_message or "").strip())
 
-    if ad_type in ("image", "custom_creative") and not has_img:
-        raise HTTPException(status_code=422, detail="An advertisement image is required for this ad type.")
-    if ad_type in ("video", "video_text") and not has_vid:
-        raise HTTPException(status_code=422, detail="A video URL is required for video advertisements.")
-    if ad_type == "text" and not has_text:
-        raise HTTPException(status_code=422, detail="Heading or description text is required for text advertisements.")
-    if ad_type == "external" and not ((data.link or "").strip() and (has_img or has_vid or has_text)):
-        raise HTTPException(status_code=422, detail="External advertisements require a destination URL and creative content.")
+    if ad_source == "product":
+        if not [pid for pid in (data.product_ids or []) if str(pid).strip()]:
+            raise HTTPException(status_code=422, detail="Select at least one catalog product for product-based advertisements.")
+    else:
+        if ad_type in ("image", "custom_creative") and not has_img:
+            raise HTTPException(status_code=422, detail="An advertisement image is required for this ad type.")
+        if ad_type in ("video", "video_text") and not has_vid:
+            raise HTTPException(status_code=422, detail="A video URL is required for video advertisements.")
+        if ad_type == "text" and not has_text:
+            raise HTTPException(status_code=422, detail="Heading or description text is required for text advertisements.")
+        if ad_type == "external" and not ((data.link or "").strip() and (has_img or has_vid or has_text)):
+            raise HTTPException(status_code=422, detail="External advertisements require a destination URL and creative content.")
     s_dt = _parse_ad_dt(data.start_date, is_end=False)
     e_dt = _parse_ad_dt(data.end_date, is_end=True)
     if s_dt and e_dt and e_dt < s_dt:
         raise HTTPException(status_code=422, detail="End date cannot be earlier than start date.")
+
+
+def _hydrate_ad_products(db, ad_doc: dict) -> List[dict]:
+    """Fetch live active, non-deleted catalog products for product-based advertisements."""
+    if (ad_doc.get("ad_source") or "external").strip().lower() != "product":
+        return []
+    raw_pids = ad_doc.get("product_ids") or []
+    valid_oids = [ObjectId(str(pid)) for pid in raw_pids if ObjectId.is_valid(str(pid))]
+    if not valid_oids:
+        return []
+
+    selected_vids = set(str(v) for v in (ad_doc.get("variant_ids") or []) if str(v).strip())
+    prods = list(
+        db["products"].find(
+            {
+                "_id": {"$in": valid_oids},
+                "is_active": {"$ne": False},
+                "is_deleted": {"$ne": True},
+                "status": {"$ne": "draft"},
+            }
+        )
+    )
+    order_map = {str(oid): idx for idx, oid in enumerate(valid_oids)}
+    prods.sort(key=lambda p: order_map.get(str(p["_id"]), 999))
+
+    hydrated = []
+    for p in prods:
+        pid = str(p["_id"])
+        imgs = p.get("images") or []
+        main_img = imgs[0] if imgs else (p.get("image") or "")
+        if main_img and main_img.startswith("/api/api/"):
+            main_img = main_img.replace("/api/api/", "/api/")
+
+        price = float(p.get("price") or 0.0)
+        orig_price = float(p.get("original_price") or 0.0)
+        sizes_list = p.get("sizes") or []
+        matching_variants = []
+        for s in sizes_list:
+            if not isinstance(s, dict):
+                continue
+            vid = str(s.get("id") or s.get("sku") or s.get("size") or "")
+            if not selected_vids or vid in selected_vids or f"{pid}:{vid}" in selected_vids:
+                matching_variants.append(s)
+
+        if matching_variants:
+            v_prices = [float(v.get("price")) for v in matching_variants if v.get("price") not in (None, "")]
+            if v_prices:
+                price = min(v_prices)
+
+        disc_pct = round(((orig_price - price) / orig_price) * 100) if orig_price > price > 0 else 0
+        hydrated.append({
+            "id": pid,
+            "name": p.get("name", "Boutique Style"),
+            "category": p.get("category", "Kurtis"),
+            "price": price,
+            "original_price": orig_price if orig_price > price else None,
+            "discount_percentage": disc_pct,
+            "image": main_img,
+            "link": f"/product/{pid}",
+            "deal_type": p.get("deal_type"),
+            "stock": int(p.get("stock") or 0),
+            "variants": matching_variants,
+        })
+    return hydrated
 
 
 def _parse_ad_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
@@ -218,6 +290,15 @@ def get_ads_by_placement(request: Request, placement: Optional[str] = None, devi
         dev_vis = (fmt.get("device_visibility") or "all").lower()
         if device and dev_vis != "all" and dev_vis != device.lower():
             continue
+        if (fmt.get("ad_source") or "external").lower() == "product":
+            live_prods = _hydrate_ad_products(db, fmt)
+            if not live_prods:
+                continue
+            fmt["products"] = live_prods
+            if not (fmt.get("image") or "").strip():
+                fmt["image"] = live_prods[0].get("image") or ""
+            if not (fmt.get("link") or "").strip() or fmt.get("link") == "/category/sale":
+                fmt["link"] = live_prods[0].get("link") or "/category/sale"
         items.append(fmt)
     return {"items": items, "total": len(items)}
 
@@ -521,11 +602,21 @@ def get_slider_products(
         vid = (ad.get("video_url") or "").strip() or None
         ad_type = (ad.get("advertisement_type") or "image_text").strip().lower()
         has_text = bool((ad.get("title") or "").strip() or (ad.get("subtitle") or "").strip() or (ad.get("promo_message") or "").strip())
-        if not img and not mob_img and not vid and not has_text:
+        ad_source = (ad.get("ad_source") or "external").strip().lower()
+        live_prods = _hydrate_ad_products(db, ad) if ad_source == "product" else []
+        if ad_source == "product" and not live_prods:
+            continue
+        if not img and live_prods:
+            img = live_prods[0].get("image") or ""
+        if not img and not mob_img and not vid and not has_text and not live_prods:
             continue
         custom_ads.append({
             "id": ad_id,
             "kind": "promo",
+            "ad_source": ad_source,
+            "product_ids": ad.get("product_ids") or [],
+            "variant_ids": ad.get("variant_ids") or [],
+            "products": live_prods,
             "advertisement_type": ad_type,
             "media_type": ad.get("media_type") or ("video" if vid else ("text" if not (img or mob_img) else "image")),
             "title": ad.get("title") or "",

@@ -1020,19 +1020,43 @@ const ProductPage = () => {
   const buyNowShipping = isFreeDeliveryForUser || buyNowAfterDiscount >= 799 || buyNowAfterDiscount === 0 ? 0 : (deliveryRules?.default_delivery_charge ?? 99);
   const buyNowTotal = buyNowAfterDiscount + buyNowShipping;
 
-  /* ── PIN Code Servicability Check ── */
-  const handlePincodeCheck = (e) => {
-    e.preventDefault();
-    if (!pincode || pincode.trim().length !== 6 || isNaN(pincode)) {
+  /* ── PIN Code Servicability Check (Shiprocket Only) ── */
+  const handlePincodeCheck = async (e, forceRefresh = false) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const cleanPin = (pincode || "").trim();
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
       setPincodeStatus("invalid");
-      setPincodeMsg("Please enter a valid 6-digit PIN code.");
+      setPincodeMsg("Please enter a valid 6-digit Indian PIN code.");
       return;
     }
     setPincodeStatus("checking");
-    setTimeout(() => {
-      setPincodeStatus("valid");
-      setPincodeMsg("Delivery available! Express Shipping: 3-5 business days. Cash on Delivery Available.");
-    }, 600);
+    try {
+      const pidParam = product?._id || product?.id || productId || "";
+      const qs = new URLSearchParams({ pincode: cleanPin });
+      if (pidParam) qs.set("product_id", pidParam);
+      if (forceRefresh) qs.set("force_refresh", "true");
+      const res = await fetch(`${API_BASE_URL}/shipping/check-pincode?${qs.toString()}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPincodeStatus("error");
+        setPincodeMsg(data.detail || "Unable to check delivery availability right now. Please try again.");
+        return;
+      }
+      if (data.serviceable) {
+        const parts = ["Delivery Available"];
+        if (data.estimated_delivery_date) parts.push(`Est. Delivery: ${data.estimated_delivery_date}`);
+        else if (data.etd_days) parts.push(`Est. Delivery: ${data.etd_days} days`);
+        parts.push(data.cod_available ? "COD & Prepaid Available" : "Prepaid Only (COD unavailable)");
+        setPincodeStatus("valid");
+        setPincodeMsg(parts.join(" • "));
+      } else {
+        setPincodeStatus("invalid");
+        setPincodeMsg(data.message || "Currently, delivery is not available at this pincode.");
+      }
+    } catch {
+      setPincodeStatus("error");
+      setPincodeMsg("Unable to check delivery availability right now. Please try again.");
+    }
   };
 
   /* ── Canonical Product Link Copy ── */
@@ -1857,14 +1881,34 @@ const ProductPage = () => {
 
               {pincodeStatus === "valid" && (
                 <div className="text-xs text-emerald-700 space-y-0.5 pt-0.5">
-                  <p className="font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Servicable Pincode
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Delivery Available
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handlePincodeCheck(null, true)}
+                      className="text-[11px] font-bold text-[#8B0000] underline cursor-pointer"
+                    >
+                      Recheck
+                    </button>
+                  </div>
                   <p className="text-gray-600">{pincodeMsg}</p>
                 </div>
               )}
-              {pincodeStatus === "invalid" && (
-                <p className="text-xs text-red-600 font-semibold pt-0.5">{pincodeMsg}</p>
+              {(pincodeStatus === "invalid" || pincodeStatus === "error") && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <p className={`text-xs font-semibold ${pincodeStatus === "error" ? "text-amber-700" : "text-red-600"}`}>
+                    {pincodeMsg}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handlePincodeCheck(null, true)}
+                    className="text-[11px] font-bold text-[#8B0000] underline shrink-0 cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
               )}
             </div>
           </div>

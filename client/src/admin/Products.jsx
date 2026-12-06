@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { formatIndianDate } from "../utils/dateTime";
 import SizePricingMatrix from "./SizePricingMatrix";
+import SmartImage from "../components/SmartImage";
 import {
     X,
     Plus,
@@ -2230,7 +2231,7 @@ const Products = () => {
                                                 <div className="flex items-center gap-3 min-w-[200px]">
                                                     <div className="w-10 h-10 bg-slate-100 border border-slate-200 rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center">
                                                         {p.image ? (
-                                                            <img src={p.image} alt={p.title} className="w-full h-full object-cover" />
+                                                            <SmartImage src={p.image} alt={p.title} sizes="64px" className="w-full h-full object-cover" />
                                                         ) : (
                                                             <Package className="w-5 h-5 text-slate-400" />
                                                         )}

@@ -89,6 +89,9 @@ const DEFAULT_AD_FORM = {
   utm_source: "",
   utm_medium: "",
   utm_campaign: "",
+  ad_source: "external",
+  product_ids: [],
+  variant_ids: [],
 };
 
 const DEFAULT_CAMPAIGN_CONFIG = {
@@ -109,7 +112,10 @@ const DEFAULT_CAMPAIGN_CONFIG = {
 };
 
 const AdvertisementManagement = () => {
-  const [activeTab, setActiveTab] = useState("all_ads"); // "overview" | "all_ads" | "campaign" | "analytics"
+  const [adStatusFilter, setAdStatusFilter] = useState("all"); // "all" | "active" | "scheduled" | "paused" | "expired"
+  const [adSearch, setAdSearch] = useState("");
+  const [adProductSearch, setAdProductSearch] = useState("");
+  const [showSliderConfig, setShowSliderConfig] = useState(false);
   const [analyticsData, setAnalyticsData] = useState(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
@@ -421,20 +427,45 @@ const AdvertisementManagement = () => {
     }
   };
 
+  const handleStatusChange = async (adId, newStatus) => {
+    try {
+      const res = await fetch(`${API_BASE}/advertisements/${adId}/status`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        await Promise.all([fetchAds(), fetchAnalytics()]);
+        setSuccess(`Advertisement status updated to ${newStatus}.`);
+        setTimeout(() => setSuccess(null), 2500);
+      }
+    } catch (err) {
+      console.error("Status patch error:", err);
+    }
+  };
+
   const handleSubmitCustomAd = async (e) => {
     e.preventDefault();
+    const adSource = formData.ad_source || "external";
     const adType = formData.advertisement_type || "image_text";
-    if ((adType === "image" || adType === "custom_creative") && !String(formData.image || "").trim()) {
-      alert("Please provide an image for this advertisement.");
-      return;
-    }
-    if ((adType === "video" || adType === "video_text") && !String(formData.video_url || "").trim()) {
-      alert("Please provide a video URL or upload a video.");
-      return;
-    }
-    if (adType === "text" && !String(formData.title || "").trim() && !String(formData.subtitle || "").trim()) {
-      alert("Please enter a heading or description for the text advertisement.");
-      return;
+    if (adSource === "product") {
+      if (!Array.isArray(formData.product_ids) || formData.product_ids.length === 0) {
+        alert("Please select at least one product from the catalog.");
+        return;
+      }
+    } else {
+      if ((adType === "image" || adType === "custom_creative") && !String(formData.image || "").trim()) {
+        alert("Please provide an image for this advertisement.");
+        return;
+      }
+      if ((adType === "video" || adType === "video_text") && !String(formData.video_url || "").trim()) {
+        alert("Please provide a video URL or upload a video.");
+        return;
+      }
+      if (adType === "text" && !String(formData.title || "").trim() && !String(formData.subtitle || "").trim()) {
+        alert("Please enter a heading or description for the text advertisement.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -543,88 +574,39 @@ const AdvertisementManagement = () => {
         </div>
       </div>
 
-      {/* Unified Tabs Bar */}
-      <div className="flex items-center gap-2 sm:gap-3 border-b border-stone-200 pb-2 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab("overview")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-            activeTab === "overview"
-              ? "bg-[#780016] text-white shadow-sm"
-              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-          }`}
-        >
-          <Sparkles className="w-4 h-4" />
-          Overview
-        </button>
-
-        <button
-          onClick={() => setActiveTab("all_ads")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-            activeTab === "all_ads"
-              ? "bg-[#780016] text-white shadow-sm"
-              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          All Advertisements ({ads.length})
-        </button>
-
-        <button
-          onClick={() => setActiveTab("campaign")}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-            activeTab === "campaign"
-              ? "bg-[#780016] text-white shadow-sm"
-              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-          }`}
-        >
-          <Sliders className="w-4 h-4" />
-          Slider Management
-        </button>
-
-        <button
-          onClick={() => { setActiveTab("analytics"); fetchAnalytics(); }}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap ${
-            activeTab === "analytics"
-              ? "bg-[#780016] text-white shadow-sm"
-              : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-          }`}
-        >
-          <BarChart3 className="w-4 h-4" />
-          Analytics
-        </button>
-      </div>
-
-      {/* ── OVERVIEW TAB ── */}
-      {activeTab === "overview" && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
-              <span className="text-[11px] font-bold text-stone-500 uppercase">Total Ads</span>
-              <p className="text-2xl font-black text-stone-900 mt-1">{analyticsData?.total_ads ?? ads.length}</p>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
-              <span className="text-[11px] font-bold text-emerald-700 uppercase">Active Live</span>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{analyticsData?.status_counts?.active ?? ads.filter(a => a.is_active).length}</p>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
-              <span className="text-[11px] font-bold text-amber-700 uppercase">Scheduled / Paused</span>
-              <p className="text-2xl font-black text-amber-700 mt-1">{(analyticsData?.status_counts?.scheduled ?? 0) + (analyticsData?.status_counts?.paused ?? 0)}</p>
-            </div>
-            <div className="bg-white p-4 rounded-2xl border border-stone-200 shadow-2xs">
-              <span className="text-[11px] font-bold text-[#780016] uppercase">Tracked CTR</span>
-              <p className="text-2xl font-black text-[#780016] mt-1">{analyticsData?.ctr ?? 0}%</p>
-              <span className="text-[10px] text-stone-400">{analyticsData?.total_clicks ?? 0} clicks / {analyticsData?.total_impressions ?? 0} views</span>
-            </div>
-          </div>
-          <div className="bg-white p-5 rounded-2xl border border-stone-200 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-bold text-stone-900 text-sm">Unified Advertising Control</h3>
-              <p className="text-xs text-stone-500 mt-0.5">Create Image, Video, Text, Mixed-Media, External Sponsored, or Custom Creatives and assign them to any storefront placement.</p>
-            </div>
-            <button onClick={openCreateModal} className="px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold cursor-pointer">+ New Advertisement</button>
-          </div>
+      {/* Compact Real Stats Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-emerald-700 uppercase">Active</span>
+          <p className="text-xl font-black text-emerald-700 mt-0.5">
+            {analyticsData?.status_counts?.active ?? ads.filter((a) => (a.effective_status || (a.is_active ? "active" : "paused")) === "active").length}
+          </p>
         </div>
-      )}
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-sky-700 uppercase">Scheduled</span>
+          <p className="text-xl font-black text-sky-700 mt-0.5">{analyticsData?.status_counts?.scheduled ?? 0}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-amber-700 uppercase">Paused</span>
+          <p className="text-xl font-black text-amber-700 mt-0.5">{analyticsData?.status_counts?.paused ?? 0}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-stone-500 uppercase">Total Ads</span>
+          <p className="text-xl font-black text-stone-900 mt-0.5">{analyticsData?.total_ads ?? ads.length}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-stone-500 uppercase">Impressions</span>
+          <p className="text-xl font-black text-stone-900 mt-0.5">{(analyticsData?.total_impressions ?? 0).toLocaleString()}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-stone-500 uppercase">Clicks</span>
+          <p className="text-xl font-black text-stone-900 mt-0.5">{(analyticsData?.total_clicks ?? 0).toLocaleString()}</p>
+        </div>
+        <div className="bg-white p-3.5 rounded-2xl border border-stone-200 shadow-2xs">
+          <span className="text-[10px] font-bold text-[#780016] uppercase">CTR</span>
+          <p className="text-xl font-black text-[#780016] mt-0.5">{analyticsData?.ctr ?? 0}%</p>
+        </div>
+      </div>
 
       {/* Notifications */}
       {success && (
@@ -634,15 +616,32 @@ const AdvertisementManagement = () => {
         </div>
       )}
 
-      {/* ── TAB 1: DYNAMIC PRODUCT SLIDER CAMPAIGN ── */}
-      {activeTab === "campaign" && (
-        <div className="space-y-6">
-          {campaignLoading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
+      {/* ── INLINE DYNAMIC HOMEPAGE ADVERTISEMENT SLIDER CONTROLS ── */}
+      <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setShowSliderConfig((v) => !v)}
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-stone-50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <Sliders className="w-4 h-4 text-[#780016]" />
+            <div>
+              <span className="text-sm font-bold text-stone-900">Homepage Advertisement Slider Controls</span>
+              <span className="ml-2 text-[11px] text-stone-500">
+                ({campaign.is_enabled ? "Slider Active" : "Disabled"} • {campaign.display_mode === "fixed" ? "Fixed Mode" : "Auto-Slider"} • {campaign.selected_product_ids?.length || 0} selected products)
+              </span>
             </div>
-          ) : (
-            <form onSubmit={handleSaveCampaign} className="space-y-6">
+          </div>
+          <span className="text-xs font-bold text-[#780016]">{showSliderConfig ? "Collapse ▲" : "Configure Slider ▼"}</span>
+        </button>
+        {showSliderConfig && (
+          <div className="p-5 border-t border-stone-200 space-y-6">
+            {campaignLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-7 h-7 text-[#780016] animate-spin" />
+              </div>
+            ) : (
+              <form onSubmit={handleSaveCampaign} className="space-y-6">
               {/* Campaign Master Card */}
               <div className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-100">
@@ -1018,162 +1017,182 @@ const AdvertisementManagement = () => {
               </div>
             </form>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
-      {/* ── TAB 2: CUSTOM GRAPHIC CARDS ── */}
-      {activeTab === "all_ads" && (
-        <div className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
-            </div>
-          ) : ads.length === 0 ? (
-            <div className="text-center py-16 bg-white border border-dashed border-stone-300 rounded-2xl p-8 space-y-3">
-              <p className="text-stone-600 font-medium text-sm">
-                No custom advertisement banners created yet.
-              </p>
-              <p className="text-xs text-stone-400 max-w-md mx-auto">
-                The homepage dynamic slider is currently showcasing live products from the catalog. You can also create dedicated promotional cards here.
-              </p>
+      {/* ── EXISTING ADVERTISEMENT LIST (SINGLE PAGE) ── */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {["all", "active", "scheduled", "paused", "expired"].map((st) => (
               <button
-                onClick={openCreateModal}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold"
+                key={st}
+                type="button"
+                onClick={() => setAdStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold capitalize transition cursor-pointer ${
+                  adStatusFilter === st
+                    ? "bg-[#780016] text-white shadow-xs"
+                    : "bg-white border border-stone-200 text-stone-600 hover:bg-stone-50"
+                }`}
               >
-                <Plus className="w-4 h-4" /> Add Custom Card
+                {st === "all" ? `All (${ads.length})` : st}
               </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {ads.map((ad, idx) => (
-                <div
-                  key={ad.id}
-                  className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
-                >
-                  <div className="relative h-40 bg-stone-900">
-                    {ad.image ? (
-                      <img
-                        src={resolveImageUrl(ad.image, "", ad.updated_at)}
-                        alt={ad.title}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-xs text-stone-400">
-                        No image
-                      </div>
-                    )}
-                    <div className="absolute top-2 left-2 flex items-center gap-1">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#780016] text-white">
-                        {ad.badge || "SPECIAL"}
-                      </span>
-                      {ad.mobile_image && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/70 text-white">
-                          Mobile Ready
-                        </span>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={adSearch}
+              onChange={(e) => setAdSearch(e.target.value)}
+              placeholder="Search advertisements..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#780016]"
+            />
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-8 h-8 text-[#780016] animate-spin" />
+          </div>
+        ) : ads.length === 0 ? (
+          <div className="text-center py-16 bg-white border border-dashed border-stone-300 rounded-2xl p-8 space-y-3">
+            <p className="text-stone-600 font-medium text-sm">
+              No advertisements created yet.
+            </p>
+            <button
+              onClick={openCreateModal}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#780016] text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Create Advertisement
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {ads
+              .filter((ad) => {
+                const eff = ad.effective_status || (ad.is_active ? "active" : "paused");
+                if (adStatusFilter !== "all" && eff !== adStatusFilter) return false;
+                if (adSearch.trim()) {
+                  const q = adSearch.toLowerCase();
+                  return (
+                    (ad.name || "").toLowerCase().includes(q) ||
+                    (ad.title || "").toLowerCase().includes(q) ||
+                    (ad.advertiser_name || "").toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              })
+              .map((ad, idx) => {
+                const effStatus = ad.effective_status || (ad.is_active ? "active" : "paused");
+                return (
+                  <div
+                    key={ad.id}
+                    className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition flex flex-col justify-between"
+                  >
+                    <div className="relative h-40 bg-stone-900">
+                      {ad.image ? (
+                        <img
+                          src={resolveImageUrl(ad.image, "", ad.updated_at)}
+                          alt={ad.title || ad.name || "Advertisement"}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-xs text-stone-400 px-4 text-center">
+                          {ad.ad_source === "product"
+                            ? `Product Ad (${ad.product_ids?.length || 0} catalog items)`
+                            : ad.title || "Text / Video Ad"}
+                        </div>
                       )}
-                    </div>
-                  </div>
-
-                  <div className="p-4 space-y-2">
-                    <h4 className="font-serif font-bold text-stone-900 text-sm">{ad.title}</h4>
-                    {ad.subtitle && <p className="text-xs text-stone-500 line-clamp-2">{ad.subtitle}</p>}
-                    <div className="text-[11px] text-stone-400 font-mono">Link: {ad.link}</div>
-                    {(ad.start_date || ad.end_date) && (
-                      <div className="text-[10px] text-amber-700 font-medium">
-                        Schedule: {ad.start_date || "Now"} → {ad.end_date || "Always"}
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-100">
-                      <button
-                        onClick={() => handleToggleCustomAd(ad.id)}
-                        className={`text-xs font-bold px-2.5 py-1 rounded-lg ${
-                          ad.is_active ? "bg-emerald-50 text-emerald-800" : "bg-stone-100 text-stone-500"
-                        }`}
-                      >
-                        {ad.is_active ? "Active" : "Inactive"}
-                      </button>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => handleReorderCustomAd(idx, -1)}
-                          disabled={idx === 0}
-                          title="Move Earlier"
-                          className="p-1.5 rounded-lg border border-stone-200 hover:border-stone-400 text-stone-600 disabled:opacity-30"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleReorderCustomAd(idx, 1)}
-                          disabled={idx === ads.length - 1}
-                          title="Move Later"
-                          className="p-1.5 rounded-lg border border-stone-200 hover:border-stone-400 text-stone-600 disabled:opacity-30"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => openEditModal(ad)}
-                          className="p-1.5 rounded-lg border border-stone-200 hover:border-[#780016] text-stone-600 hover:text-[#780016]"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCustomAd(ad.id)}
-                          className="p-1.5 rounded-lg border border-stone-200 hover:border-red-600 text-stone-600 hover:text-red-600"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div className="absolute top-2 left-2 flex items-center gap-1 flex-wrap">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#780016] text-white">
+                          {ad.ad_source === "product" ? `Catalog (${ad.product_ids?.length || 0})` : ad.badge || "External"}
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-black/75 text-white uppercase">
+                          {effStatus}
+                        </span>
                       </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* ── ANALYTICS TAB ── */}
-      {activeTab === "analytics" && (
-        <div className="space-y-4">
-          {analyticsLoading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 className="w-7 h-7 text-[#780016] animate-spin" /></div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Total Ads</span><p className="text-xl font-black mt-1">{analyticsData?.total_ads ?? 0}</p></div>
-                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-emerald-700 uppercase">Active</span><p className="text-xl font-black text-emerald-700 mt-1">{analyticsData?.status_counts?.active ?? 0}</p></div>
-                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Impressions</span><p className="text-xl font-black mt-1">{(analyticsData?.total_impressions ?? 0).toLocaleString()}</p></div>
-                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-stone-500 uppercase">Clicks</span><p className="text-xl font-black mt-1">{(analyticsData?.total_clicks ?? 0).toLocaleString()}</p></div>
-                <div className="bg-white p-4 rounded-2xl border border-stone-200"><span className="text-[10px] font-bold text-[#780016] uppercase">Overall CTR</span><p className="text-xl font-black text-[#780016] mt-1">{analyticsData?.ctr ?? 0}%</p></div>
-              </div>
-              <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-                <div className="px-4 py-3 border-b border-stone-100 font-bold text-xs text-stone-800">Top Performing Advertisements (Real Tracked Data)</div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-stone-50 text-stone-500 uppercase text-[10px]">
-                      <tr><th className="p-3">Ad Name</th><th className="p-3">Type</th><th className="p-3">Placement</th><th className="p-3">Status</th><th className="p-3 text-right">Impressions</th><th className="p-3 text-right">Clicks</th><th className="p-3 text-right">CTR</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {(analyticsData?.top_ads || []).map((t) => (
-                        <tr key={t.id}>
-                          <td className="p-3 font-semibold text-stone-900">{t.name}</td>
-                          <td className="p-3 font-mono text-[11px]">{t.advertisement_type}</td>
-                          <td className="p-3 font-mono text-[11px]">{t.placement}</td>
-                          <td className="p-3"><span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100">{t.effective_status}</span></td>
-                          <td className="p-3 text-right font-mono">{t.impressions}</td>
-                          <td className="p-3 text-right font-mono">{t.clicks}</td>
-                          <td className="p-3 text-right font-mono font-bold text-[#780016]">{t.ctr}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+                    <div className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="font-serif font-bold text-stone-900 text-sm line-clamp-1">
+                          {ad.name || ad.title || "Untitled Advertisement"}
+                        </h4>
+                        <span className="text-[10px] font-mono text-stone-400 shrink-0">{ad.placement}</span>
+                      </div>
+                      {ad.subtitle && <p className="text-xs text-stone-500 line-clamp-2">{ad.subtitle}</p>}
+                      <div className="flex items-center justify-between text-[11px] text-stone-500">
+                        <span>{ad.impressions || 0} views • {ad.clicks || 0} clicks</span>
+                        <span className="font-mono font-bold text-[#780016]">
+                          {ad.impressions > 0 ? `${((ad.clicks / ad.impressions) * 100).toFixed(1)}%` : "0%"} CTR
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-stone-100 gap-1 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(ad.id, effStatus === "active" ? "paused" : "active")}
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-lg cursor-pointer ${
+                              effStatus === "active" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {effStatus === "active" ? "Pause" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(ad.id, "archived")}
+                            className="text-[11px] font-semibold px-2 py-1 rounded-lg bg-stone-100 text-stone-600 hover:bg-stone-200 cursor-pointer"
+                          >
+                            Archive
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => { setPreviewSlideIdx(0); setShowPreviewModal(true); }}
+                            title="Preview"
+                            className="p-1.5 rounded-lg border border-stone-200 hover:border-[#780016] text-stone-600 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleReorderCustomAd(idx, -1)}
+                            disabled={idx === 0}
+                            title="Move Earlier"
+                            className="p-1.5 rounded-lg border border-stone-200 hover:border-stone-400 text-stone-600 disabled:opacity-30 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(ad)}
+                            title="Edit"
+                            className="p-1.5 rounded-lg border border-stone-200 hover:border-[#780016] text-stone-600 hover:text-[#780016] cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCustomAd(ad.id)}
+                            title="Delete"
+                            className="p-1.5 rounded-lg border border-stone-200 hover:border-red-600 text-stone-600 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
 
       {/* Modal for Creating / Editing Unified Advertisement */}
       {showModal && (
@@ -1189,6 +1208,108 @@ const AdvertisementManagement = () => {
             </div>
 
             <form onSubmit={handleSubmitCustomAd} className="mt-4 space-y-3.5 text-xs">
+              {/* Advertisement Source Selector: External vs Internal Product-Based */}
+              <div className="bg-stone-50 p-3 rounded-xl border border-stone-200">
+                <label className="block font-bold text-stone-700 mb-2">Advertisement Source</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, ad_source: "external" })}
+                    className={`px-3 py-2 rounded-xl font-bold border text-left transition cursor-pointer ${
+                      (formData.ad_source || "external") === "external"
+                        ? "bg-[#780016] text-white border-[#780016]"
+                        : "bg-white text-stone-700 border-stone-300"
+                    }`}
+                  >
+                    External Company / Brand Ad
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, ad_source: "product" })}
+                    className={`px-3 py-2 rounded-xl font-bold border text-left transition cursor-pointer ${
+                      formData.ad_source === "product"
+                        ? "bg-[#780016] text-white border-[#780016]"
+                        : "bg-white text-stone-700 border-stone-300"
+                    }`}
+                  >
+                    Internal Product-Based Ad
+                  </button>
+                </div>
+              </div>
+
+              {formData.ad_source === "product" && (
+                <div className="bg-amber-50/50 p-3 rounded-xl border border-amber-200 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold text-stone-800">
+                      Select Products From Catalog ({formData.product_ids?.length || 0} selected)
+                    </label>
+                    <input
+                      type="text"
+                      value={adProductSearch}
+                      onChange={(e) => setAdProductSearch(e.target.value)}
+                      placeholder="Search catalog..."
+                      className="bg-white border border-stone-300 rounded-lg px-2.5 py-1 text-xs w-44"
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto divide-y divide-stone-200 bg-white rounded-xl border border-stone-200">
+                    {catalogProducts
+                      .filter((p) => !adProductSearch.trim() || (p.name || "").toLowerCase().includes(adProductSearch.toLowerCase()))
+                      .map((p) => {
+                        const pid = String(p.id || p._id);
+                        const checked = (formData.product_ids || []).includes(pid);
+                        const sizes = Array.isArray(p.sizes) ? p.sizes : [];
+                        return (
+                          <div key={pid} className="p-2 flex flex-col gap-1.5">
+                            <label className="flex items-center gap-2.5 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const prev = formData.product_ids || [];
+                                  const next = checked ? prev.filter((id) => id !== pid) : [...prev, pid];
+                                  setFormData({ ...formData, product_ids: next });
+                                }}
+                                className="accent-[#780016]"
+                              />
+                              <img
+                                src={resolveImageUrl(p.images?.[0] || p.image || "", "", p.updated_at)}
+                                alt={p.name}
+                                className="w-8 h-8 rounded object-cover border border-stone-200 shrink-0"
+                              />
+                              <span className="font-semibold text-stone-900 flex-1 line-clamp-1">{p.name}</span>
+                              <span className="font-mono font-bold text-[#780016]">₹{Number(p.price || 0).toLocaleString("en-IN")}</span>
+                            </label>
+                            {checked && sizes.length > 0 && (
+                              <div className="pl-7 flex flex-wrap gap-1.5">
+                                {sizes.map((sz, sIdx) => {
+                                  const vid = String(sz?.id || sz?.sku || sz?.size || sIdx);
+                                  const vKey = `${pid}:${vid}`;
+                                  const vChecked = (formData.variant_ids || []).includes(vKey);
+                                  return (
+                                    <label key={vKey} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-stone-100 text-[10px] cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={vChecked}
+                                        onChange={() => {
+                                          const prevV = formData.variant_ids || [];
+                                          const nextV = vChecked ? prevV.filter((v) => v !== vKey) : [...prevV, vKey];
+                                          setFormData({ ...formData, variant_ids: nextV });
+                                        }}
+                                        className="accent-[#780016]"
+                                      />
+                                      <span>{sz?.size || sz?.label || vid}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-stone-700 mb-1">Advertisement Type</label>

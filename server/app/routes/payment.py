@@ -645,7 +645,7 @@ def _track_capi_purchase(order_data: dict, order_id: str, db, request: Optional[
 
 
 @router.post("/razorpay/create-order")
-def create_razorpay_order(data: dict, current_user: Optional[dict] = Depends(get_optional_current_user)):
+async def create_razorpay_order(data: dict, current_user: Optional[dict] = Depends(get_optional_current_user)):
     """
     Step 1 of online checkout. Supports authenticated users and guest checkouts.
     Client sends { amount, currency?, idempotency_key?, items?, user_id?, customer_email? }.
@@ -705,6 +705,13 @@ def create_razorpay_order(data: dict, current_user: Optional[dict] = Depends(get
         errors = inventory.check_availability(stock_items)
         if errors:
             raise HTTPException(status_code=409, detail="; ".join(errors))
+
+    # Revalidate Shiprocket serviceability for prepaid checkout when shipping address is provided
+    shipping_addr = data.get("shipping_address")
+    if isinstance(shipping_addr, dict) and str(
+        shipping_addr.get("pincode") or shipping_addr.get("postal_code") or shipping_addr.get("zip") or ""
+    ).strip():
+        await _revalidate_checkout_serviceability(data, db, is_cod=False)
 
     try:
         rz_order = client.order.create(
@@ -1303,8 +1310,37 @@ async def razorpay_webhook(request: Request):
 # ── 4. COD order ─────────────────────────────────────────────────────────────
 
 
+async def _revalidate_checkout_serviceability(order_data: dict, db, is_cod: bool = False) -> None:
+    """Revalidate delivery pincode serviceability via Shiprocket before confirming checkout."""
+    addr = order_data.get("shipping_address") or {}
+    dest_pin = str(addr.get("pincode") or addr.get("postal_code") or addr.get("zip") or "").strip()
+    if not dest_pin:
+        return
+    try:
+        from app.api.shipping import check_pincode_serviceability
+        from app.services.shiprocket_service import get_shiprocket_service
+        items = order_data.get("items") or []
+        first_pid = str(items[0].get("product_id")) if items and items[0].get("product_id") else None
+        sr = get_shiprocket_service()
+        res = await check_pincode_serviceability(pincode=dest_pin, product_id=first_pid, force_refresh=False, sr=sr)
+        if not res.get("serviceable"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Currently, delivery is not available at pincode {dest_pin}.",
+            )
+        if is_cod and not res.get("cod_available"):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Cash on Delivery is not available at pincode {dest_pin}. Please choose online payment.",
+            )
+    except HTTPException:
+        raise
+    except Exception as sr_err:
+        print(f"[Checkout Serviceability] Note for {dest_pin}: {sr_err}")
+
+
 @router.post("/cod/create-order")
-def create_cod_order(order_data: dict, current_user: Optional[dict] = Depends(get_optional_current_user)):
+async def create_cod_order(order_data: dict, current_user: Optional[dict] = Depends(get_optional_current_user)):
     """
     Create a Cash-on-Delivery order. Supports authenticated users and guest checkouts.
     Unlike Razorpay orders, no payment has
@@ -1327,6 +1363,7 @@ def create_cod_order(order_data: dict, current_user: Optional[dict] = Depends(ge
 
     # Server-side price calculation and tamper integrity verification
     _validate_and_recalculate_order_pricing(order_data, db, user_id=user_id, is_authenticated_user=bool(current_user))
+    await _revalidate_checkout_serviceability(order_data, db, is_cod=True)
 
     try:
         order_num = _gen_order_number()
