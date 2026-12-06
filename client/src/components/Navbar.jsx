@@ -51,7 +51,6 @@ const Navbar = () => {
   const { wishlistCount } = useWishlist();
   const { cartCount, cartTotal } = useCart();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isPoliciesOpen, setIsPoliciesOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isProfileDropdownOpen, setIsProfileDropdownOpen] = useState(false);
@@ -605,10 +604,10 @@ const Navbar = () => {
                 </div>
               </Link>
 
-              {/* Mobile: 2. Wishlist Icon */}
+              {/* Mobile Wishlist, Cart & Admin shortcuts hidden on mobile bar so mobile header keeps ONLY 3 elements in order: Logo -> Search -> Hamburger */}
               <Link
                 to="/wishlist"
-                className="lg:hidden p-1.5 text-gray-600 hover:text-[#8B0000] transition-colors relative flex-shrink-0"
+                className="hidden p-1.5 text-gray-600 hover:text-[#8B0000] transition-colors relative flex-shrink-0"
                 aria-label="Wishlist"
               >
                 <Heart className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -619,10 +618,9 @@ const Navbar = () => {
                 )}
               </Link>
 
-              {/* Mobile: 3. Cart Icon */}
               <Link
                 to="/cart"
-                className="lg:hidden p-1.5 text-gray-600 hover:text-[#8B0000] transition-colors relative flex-shrink-0"
+                className="hidden p-1.5 text-gray-600 hover:text-[#8B0000] transition-colors relative flex-shrink-0"
                 aria-label="Cart"
               >
                 <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -633,11 +631,10 @@ const Navbar = () => {
                 )}
               </Link>
 
-              {/* Mobile: Admin Shortcut */}
               {isAdmin && (
                 <Link
                   to="/admin/dashboard"
-                  className="lg:hidden flex items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-50 border border-cyan-200 text-[#0891b2] text-[11px] font-bold flex-shrink-0 shadow-xs"
+                  className="hidden items-center gap-1 px-2.5 py-1 rounded-xl bg-cyan-50 border border-cyan-200 text-[#0891b2] text-[11px] font-bold flex-shrink-0 shadow-xs"
                   title="Admin Dashboard"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-[#0891b2]" />
@@ -1170,38 +1167,9 @@ const Navbar = () => {
                   )}
 
                   <nav className="flex-1">
-                    {/* Prominent Mobile Cart Card */}
-                    <div className="p-4 border-b border-gray-100 bg-gradient-to-r from-[#fff5f5] to-white">
-                      <Link
-                        to="/cart"
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-[#8B0000]/20 shadow-xs hover:border-[#8B0000] transition"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-[#8B0000]/10 text-[#8B0000] flex items-center justify-center">
-                            <ShoppingCart className="w-5 h-5" />
-                          </div>
-                          <div>
-                            <div className="text-sm font-bold text-gray-900">Shopping Cart</div>
-                            <div className="text-xs text-gray-500">
-                              {cartCount} {cartCount === 1 ? "item" : "items"}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <div className="text-sm font-black text-[#8B0000]">
-                            ₹{Number(cartTotal || 0).toLocaleString("en-IN")}
-                          </div>
-                          <div className="text-[11px] font-semibold text-gray-500 flex items-center justify-end gap-0.5">
-                            View Cart <ChevronRight className="w-3.5 h-3.5" />
-                          </div>
-                        </div>
-                      </Link>
-                    </div>
-
-                    {/* SHOPPING SECTION */}
+                    {/* MAIN NAVIGATION */}
                     <div className="px-5 pt-3 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                      Shopping
+                      Navigation
                     </div>
                     <Link
                       to="/"
@@ -1224,10 +1192,9 @@ const Navbar = () => {
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
                     >
-                      Shop &amp; Offers
+                      Shop
                     </Link>
 
-                    {/* NEW ARRIVALS — expandable submenu */}
                     <button
                       onClick={() => setMobileSubmenu("new-arrivals")}
                       className="w-full flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
@@ -1236,7 +1203,6 @@ const Navbar = () => {
                       <ChevronRight className="w-4 h-4 text-gray-400" />
                     </button>
 
-                    {/* CATEGORY — expandable submenu (lists all real categories) */}
                     <button
                       onClick={() => setMobileSubmenu("category")}
                       className="w-full flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
@@ -1245,7 +1211,6 @@ const Navbar = () => {
                       <ChevronRight className="w-4 h-4 text-gray-400" />
                     </button>
 
-                    {/* ABOUT US (once) */}
                     <Link
                       to="/about"
                       onClick={() => setIsMobileMenuOpen(false)}
@@ -1254,7 +1219,6 @@ const Navbar = () => {
                       About Us
                     </Link>
 
-                    {/* CONTACT US (once) */}
                     <Link
                       to="/support/contact-us"
                       onClick={() => setIsMobileMenuOpen(false)}
@@ -1263,145 +1227,142 @@ const Navbar = () => {
                       Contact Us
                     </Link>
 
-                    {/* WISHLIST (once, inside drawer) */}
+                    {/* INFORMATION & POLICIES */}
+                    <div className="px-5 pt-4 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      Information &amp; Policies
+                    </div>
+                    {[
+                      { to: "/track-order", label: "Track Order" },
+                      { to: "/support/faqs", label: "Help / Support" },
+                      { to: "/support/shipping-delivery", label: "Shipping Policy" },
+                      { to: "/support/refund-policy", label: "Return & Refund Policy" },
+                      { to: "/support/privacy-policy", label: "Privacy Policy" },
+                      { to: "/support/terms-conditions", label: "Terms & Conditions" },
+                    ].map((item) => (
+                      <Link
+                        key={item.to}
+                        to={item.to}
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex items-center justify-between px-5 py-2.5 text-xs font-semibold text-gray-700 border-b border-gray-100 hover:bg-[#fff5f5] hover:text-[#8B0000] transition-colors"
+                      >
+                        {item.label}
+                        <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
+                      </Link>
+                    ))}
+                  </nav>
+
+                  {/* ACCOUNT SECTION (Cart, Wishlist, User Info, Login/Logout, Admin if authorized) */}
+                  <div className="px-5 py-4 border-t border-gray-100 mt-2 space-y-2">
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                      Account
+                    </p>
+
+                    <Link
+                      to="/cart"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between py-2.5 text-sm font-semibold text-gray-800 hover:text-[#8B0000] border-b border-gray-100"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ShoppingCart className="w-4 h-4 text-[#8B0000]" />
+                        <span>Shopping Cart ({cartCount})</span>
+                      </span>
+                      <span className="text-xs font-bold text-[#8B0000]">
+                        ₹{Number(cartTotal || 0).toLocaleString("en-IN")}
+                      </span>
+                    </Link>
+
                     <Link
                       to="/wishlist"
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center justify-between px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
+                      className="flex items-center justify-between py-2.5 text-sm font-semibold text-gray-800 hover:text-[#8B0000] border-b border-gray-100"
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2.5">
                         <Heart className="w-4 h-4 text-[#8B0000]" />
-                        Wishlist
+                        <span>Wishlist</span>
                       </span>
                       {wishlistCount > 0 && (
-                        <span className="text-xs font-semibold text-gray-500">{wishlistCount}</span>
+                        <span className="text-xs font-bold text-gray-500">{wishlistCount}</span>
                       )}
                     </Link>
 
-                    {/* TRACK ORDER */}
-                    <Link
-                      to="/track-order"
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className="flex items-center gap-2.5 px-5 py-3 text-sm font-bold uppercase tracking-wide text-[#8B0000] border-b border-gray-100 hover:bg-[#fff5f5] transition-colors"
-                    >
-                      <MapPin className="w-4 h-4 text-gray-500" />
-                      Track Order
-                    </Link>
-
-                    {/* INFORMATION & POLICIES — single expandable section */}
-                    <button
-                      type="button"
-                      onClick={() => setIsPoliciesOpen((v) => !v)}
-                      className="w-full flex items-center justify-between px-5 py-3 text-xs font-bold uppercase tracking-widest text-gray-500 border-b border-gray-100 hover:bg-gray-50 transition-colors cursor-pointer"
-                    >
-                      <span>Information &amp; Policies</span>
-                      <ChevronDown className={`w-4 h-4 transition-transform ${isPoliciesOpen ? "rotate-180" : ""}`} />
-                    </button>
-                    {isPoliciesOpen && (
-                      <div className="bg-gray-50/70">
-                        {[
-                          { to: "/support/faqs", label: "Help / Support" },
-                          { to: "/support/shipping-delivery", label: "Shipping Policy" },
-                          { to: "/support/refund-policy", label: "Return & Refund Policy" },
-                          { to: "/support/privacy-policy", label: "Privacy Policy" },
-                          { to: "/support/terms-conditions", label: "Terms & Conditions" },
-                        ].map((item) => (
+                    {isAdmin ? (
+                      <>
+                        <div className="text-xs text-gray-500 pt-1">
+                          Signed in as <strong className="text-gray-800">{adminUserObj?.name || adminUserObj?.email || "Administrator"}</strong>
+                        </div>
+                        <Link
+                          to="/admin/dashboard"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className="flex items-center gap-3 py-2.5 text-sm font-bold text-[#0891b2] hover:bg-cyan-50 border-b border-gray-100 rounded-lg transition"
+                        >
+                          <LayoutDashboard className="w-4 h-4 text-[#0891b2]" />
+                          <span>Admin Dashboard</span>
+                        </Link>
+                        <button
+                          onClick={() => {
+                            handleLogout();
+                            setIsMobileMenuOpen(false);
+                          }}
+                          className="flex items-center gap-3 py-2.5 text-sm font-bold text-red-600 hover:text-red-700 w-full cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4 text-red-500" />
+                          <span>Logout</span>
+                        </button>
+                      </>
+                    ) : isSeller ? (
+                      <>
+                        <div className="text-xs text-gray-500 pt-1">
+                          Signed in as <strong className="text-gray-800">{sellerUserObj?.shop_name || sellerUserObj?.name || "Seller"}</strong>
+                        </div>
+                        <Link
+                          to="/seller/dashboard"
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className="flex items-center gap-3 py-2.5 text-sm font-bold text-[#0891b2] hover:bg-cyan-50 border-b border-gray-100 rounded-lg transition"
+                        >
+                          <Store className="w-4 h-4 text-[#0891b2]" />
+                          <span>Seller Dashboard</span>
+                        </Link>
+                        <button
+                          onClick={() => {
+                            handleLogout();
+                            setIsMobileMenuOpen(false);
+                          }}
+                          className="flex items-center gap-3 py-2.5 text-sm font-bold text-red-600 hover:text-red-700 w-full cursor-pointer"
+                        >
+                          <LogOut className="w-4 h-4 text-red-500" />
+                          <span>Logout</span>
+                        </button>
+                      </>
+                    ) : isCustomer ? (
+                      <>
+                        <div className="text-xs text-gray-500 pt-1">
+                          Signed in as <strong className="text-gray-800">{user?.name || user?.email || "Customer"}</strong>
+                        </div>
+                        {userMenuItems
+                          .filter((item) => item.to !== "/wishlist")
+                          .map(({ to, icon, label }) => (
                           <Link
-                            key={item.to}
-                            to={item.to}
+                            key={to}
+                            to={to}
                             onClick={() => setIsMobileMenuOpen(false)}
-                            className="flex items-center justify-between px-7 py-2.5 text-xs font-semibold text-gray-700 border-b border-gray-100 hover:text-[#8B0000] transition-colors"
+                            className="flex items-center gap-3 py-2.5 text-sm text-gray-700 hover:text-[#8B0000] border-b border-gray-100"
                           >
-                            {item.label}
-                            <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
+                            <span className="text-gray-400">{icon}</span>
+                            {label}
                           </Link>
                         ))}
-                      </div>
-                    )}
-                  </nav>
-
-                  {isAdmin ? (
-                    <div className="px-5 py-4 border-t border-gray-100 mt-2 space-y-2">
-                      <p className="text-[10px] font-bold text-[#0891b2] uppercase tracking-widest mb-2">
-                        Admin Portal
-                      </p>
-                      <Link
-                        to="/admin/dashboard"
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center gap-3 py-3 text-sm font-bold text-[#0891b2] hover:bg-cyan-50 border-b border-gray-100 px-2 rounded-lg transition"
-                      >
-                        <LayoutDashboard className="w-4 h-4 text-[#0891b2]" />
-                        <span>Admin Dashboard</span>
-                      </Link>
-                      <button
-                        onClick={() => {
-                          handleLogout();
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className="flex items-center gap-3 py-3 text-sm font-bold text-red-600 hover:text-red-700 w-full px-2 mt-1 cursor-pointer"
-                      >
-                        <LogOut className="w-4 h-4 text-red-500" />
-                        <span>Logout</span>
-                      </button>
-                    </div>
-                  ) : isSeller ? (
-                    <div className="px-5 py-4 border-t border-gray-100 mt-2 space-y-2">
-                      <p className="text-[10px] font-bold text-[#0891b2] uppercase tracking-widest mb-2">
-                        Seller Portal
-                      </p>
-                      <Link
-                        to="/seller/dashboard"
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center gap-3 py-3 text-sm font-bold text-[#0891b2] hover:bg-cyan-50 border-b border-gray-100 px-2 rounded-lg transition"
-                      >
-                        <Store className="w-4 h-4 text-[#0891b2]" />
-                        <span>Seller Dashboard</span>
-                      </Link>
-                      <button
-                        onClick={() => {
-                          handleLogout();
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className="flex items-center gap-3 py-3 text-sm font-bold text-red-600 hover:text-red-700 w-full px-2 mt-1 cursor-pointer"
-                      >
-                        <LogOut className="w-4 h-4 text-red-500" />
-                        <span>Logout</span>
-                      </button>
-                    </div>
-                  ) : isCustomer ? (
-                    <div className="px-5 py-4 border-t border-gray-100 mt-2">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-3">
-                        My Account
-                      </p>
-                      {userMenuItems
-                        .filter((item) => item.to !== "/wishlist")
-                        .map(({ to, icon, label }) => (
-                        <Link
-                          key={to}
-                          to={to}
-                          onClick={() => setIsMobileMenuOpen(false)}
-                          className="flex items-center gap-3 py-3 text-sm text-gray-700 hover:text-[#8B0000] border-b border-gray-100"
+                        <button
+                          onClick={() => {
+                            handleLogout();
+                            setIsMobileMenuOpen(false);
+                          }}
+                          className="flex items-center gap-3 py-2.5 text-sm text-red-600 hover:text-red-700 w-full cursor-pointer"
                         >
-                          <span className="text-gray-400">{icon}</span>
-                          {label}
-                        </Link>
-                      ))}
-                      <button
-                        onClick={() => {
-                          handleLogout();
-                          setIsMobileMenuOpen(false);
-                        }}
-                        className="flex items-center gap-3 py-3 text-sm text-red-600 hover:text-red-700 w-full"
-                      >
-                        <LogOut className="w-4 h-4" /> Logout
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="px-5 py-4 border-t border-gray-100 mt-2 space-y-2">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
-                        Account
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
+                          <LogOut className="w-4 h-4" /> Logout
+                        </button>
+                      </>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2 pt-2">
                         <button
                           onClick={() => {
                             setIsMobileMenuOpen(false);
@@ -1421,8 +1382,8 @@ const Navbar = () => {
                           Register
                         </button>
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
 
                 {/* ── PANEL 2: Submenu (New Arrivals links OR Category's 2 sub-categories) ── */}

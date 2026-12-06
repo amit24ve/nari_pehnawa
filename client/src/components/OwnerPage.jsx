@@ -255,91 +255,74 @@ const OwnerPage = () => {
 
       <main className="flex-grow w-full">
 
-        {/* Editorial Title Section */}
-        <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 pt-12 pb-10 sm:pt-16 sm:pb-14 border-b border-stone-200">
-          <div className="max-w-3xl space-y-3">
-            <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.25em] text-[#780016]">
-              The Heart &amp; Heritage of Nari Pehnawa
-            </p>
-            <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold tracking-tight text-stone-900 leading-tight">
-              Meet The {owner.role || "Founder"}
-            </h1>
-            <p className="font-serif text-base sm:text-lg text-stone-600 font-normal leading-relaxed">
-              {owner.tagline}
-            </p>
+        {/* 1. Full-Width Editorial Hero Header (Deep Burgundy Charcoal) */}
+        <section className="w-full bg-gradient-to-br from-[#190508] via-[#28080E] to-[#141211] text-white py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
+          <div className="w-full max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-3xl space-y-3">
+              <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.26em] text-[#D4AF37]">
+                The Heart &amp; Heritage of Nari Pehnawa
+              </p>
+              <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-white leading-tight">
+                Meet The {owner.role || "Founder"}
+              </h1>
+              <p className="font-serif text-base sm:text-lg lg:text-xl text-stone-200 font-light leading-relaxed">
+                {owner.tagline}
+              </p>
+            </div>
+            <div className="text-xs uppercase tracking-[0.22em] text-stone-300 lg:text-right">
+              {owner.name} &bull; {owner.role || "Founder"}
+            </div>
           </div>
         </section>
 
-        {/* Founder Profile & Specifications */}
-        <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-12 sm:py-16 lg:py-20 border-b border-stone-200">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-
-            {/* Clean Editorial Portrait */}
-            <div className="lg:col-span-4">
-              <div className="w-full max-w-[340px] sm:max-w-[380px] lg:max-w-none mx-auto lg:mx-0">
-                <div className="overflow-hidden aspect-[3/4] bg-stone-100">
-                  <img
-                    src={ownerImg}
-                    alt={`${owner.name} - ${owner.role}`}
-                    className="w-full h-full object-cover object-top"
-                    onError={(e) => {
-                      if (!e.currentTarget.dataset.triedFallback) {
-                        e.currentTarget.dataset.triedFallback = "true";
-                        e.currentTarget.src = "/pooja-verma.jpg";
-                      }
-                    }}
-                  />
-                </div>
-                <div className="pt-4 flex items-baseline justify-between border-b border-stone-200 pb-3">
-                  <span className="font-serif text-lg font-semibold text-stone-900">{owner.name}</span>
-                  <span className="text-xs uppercase tracking-[0.2em] text-stone-500">{owner.role}</span>
-                </div>
+        {/* 2. Full-Width Balanced Split Layout: Portrait + Introduction & Profile Details (Warm Ivory) */}
+        <section className="w-full bg-[#FAF6F0] border-b border-stone-200">
+          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center">
+            {/* Large Full-Width Editorial Portrait */}
+            <div className="lg:col-span-5 h-full">
+              <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] lg:aspect-[4/5] overflow-hidden bg-stone-200">
+                <img
+                  src={ownerImg}
+                  alt={`${owner.name} - ${owner.role}`}
+                  width={900}
+                  height={1125}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="sync"
+                  className="w-full h-full object-cover object-top"
+                  onError={(e) => {
+                    if (!e.currentTarget.dataset.triedFallback) {
+                      e.currentTarget.dataset.triedFallback = "true";
+                      e.currentTarget.src = "/pooja-verma.jpg";
+                    }
+                  }}
+                />
               </div>
             </div>
 
-            {/* Founder Essay & Clean Ruled Dossier */}
-            <div className="lg:col-span-8 flex flex-col space-y-8">
-              <div className="space-y-2">
+            {/* Balanced Right Column: Introduction + Ruled Profile Dossier */}
+            <div className="lg:col-span-7 px-5 sm:px-10 lg:px-14 py-10 sm:py-14 lg:py-16 flex flex-col justify-center space-y-7">
+              <div className="space-y-2.5">
                 <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
-                  {owner.role || "Founder"}
+                  {owner.role || "Founder"} &mdash; Nari Pehnawa
                 </p>
-                <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight">
+                <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-semibold text-stone-900 tracking-tight leading-tight">
                   {owner.name}
                 </h2>
                 <p className="font-serif text-sm sm:text-base italic text-stone-600">
                   The Visionary Behind Handcrafted Indian Elegance
                 </p>
                 {owner.introduction && (
-                  <p className="text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-line pt-2">
+                  <p className="text-sm sm:text-base text-stone-800 leading-relaxed whitespace-pre-line pt-2">
                     {owner.introduction}
                   </p>
                 )}
               </div>
 
-              <blockquote className="pl-5 border-l-2 border-[#780016] py-1">
-                <p className="font-serif text-base sm:text-lg text-stone-800 italic leading-relaxed">
-                  &ldquo;{owner.quote}&rdquo;
-                </p>
-                <footer className="text-xs font-medium text-stone-500 uppercase tracking-[0.18em] mt-3">
-                  &mdash; {owner.name}, {owner.role}
-                </footer>
-              </blockquote>
-
-              {owner.description && (
-                <div className="space-y-1.5">
-                  <h3 className="text-xs uppercase tracking-[0.18em] font-medium text-stone-500">
-                    Leadership &amp; Craft Stewardship
-                  </h3>
-                  <p className="text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-line">
-                    {owner.description}
-                  </p>
-                </div>
-              )}
-
-              <dl className="border-t border-stone-200 divide-y divide-stone-200">
+              <dl className="border-t border-stone-300 divide-y divide-stone-300/80">
                 {owner.origin && (
-                  <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
-                    <dt className="text-xs uppercase tracking-[0.18em] font-medium text-stone-500 sm:w-44 flex-shrink-0">
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
+                    <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500 sm:w-44 flex-shrink-0">
                       Roots &amp; Heritage
                     </dt>
                     <dd className="text-sm text-stone-900 leading-relaxed">
@@ -349,8 +332,8 @@ const OwnerPage = () => {
                 )}
 
                 {owner.education && (
-                  <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
-                    <dt className="text-xs uppercase tracking-[0.18em] font-medium text-stone-500 sm:w-44 flex-shrink-0">
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
+                    <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500 sm:w-44 flex-shrink-0">
                       Education
                     </dt>
                     <dd className="text-sm text-stone-900 leading-relaxed">
@@ -360,8 +343,8 @@ const OwnerPage = () => {
                 )}
 
                 {owner.craft_expertise && (
-                  <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
-                    <dt className="text-xs uppercase tracking-[0.18em] font-medium text-stone-500 sm:w-44 flex-shrink-0">
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
+                    <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500 sm:w-44 flex-shrink-0">
                       Craft Expertise
                     </dt>
                     <dd className="text-sm text-stone-900 leading-relaxed">
@@ -371,8 +354,8 @@ const OwnerPage = () => {
                 )}
 
                 {owner.core_mission && (
-                  <div className="py-4 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
-                    <dt className="text-xs uppercase tracking-[0.18em] font-medium text-stone-500 sm:w-44 flex-shrink-0">
+                  <div className="py-3.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
+                    <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500 sm:w-44 flex-shrink-0">
                       Core Mission
                     </dt>
                     <dd className="text-sm text-stone-900 leading-relaxed">
@@ -382,28 +365,67 @@ const OwnerPage = () => {
                 )}
               </dl>
             </div>
-
           </div>
         </section>
 
-        {/* Story Narrative Section */}
-        <section className="w-full bg-[#FAF8F5] border-b border-stone-200 py-14 sm:py-20">
-          <div className="w-full max-w-3xl mx-auto px-5 sm:px-8">
-            <div className="space-y-2 mb-10 sm:mb-12">
+        {/* 3. Full-Width Owner Thoughts & Leadership Description (Deep Charcoal) */}
+        <section className="w-full bg-[#161413] text-stone-100 py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
+          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <p className="text-xs font-medium uppercase tracking-[0.24em] text-[#D4AF37]">
+                Owner Thoughts
+              </p>
+              <blockquote className="pl-6 border-l-2 border-[#D4AF37]">
+                <p className="font-serif text-xl sm:text-2xl lg:text-3xl text-white italic leading-relaxed font-light">
+                  &ldquo;{owner.quote}&rdquo;
+                </p>
+                <footer className="text-xs font-medium text-stone-400 uppercase tracking-[0.2em] mt-4">
+                  &mdash; {owner.name}, {owner.role}
+                </footer>
+              </blockquote>
+            </div>
+
+            {owner.description && (
+              <div className="lg:col-span-5 space-y-3 border-t lg:border-t-0 lg:border-l border-stone-800 pt-6 lg:pt-0 lg:pl-10">
+                <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+                  Leadership &amp; Craft Stewardship
+                </p>
+                <p className="text-sm sm:text-base text-stone-300 leading-relaxed whitespace-pre-line">
+                  {owner.description}
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* 4. Full-Width Business Journey & Vision (Crisp White) */}
+        <section className="w-full bg-white py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14 border-b border-stone-200">
+          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+            <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-28">
               <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
                 Our Heritage &amp; Journey
               </p>
-              <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight">
+              <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight leading-tight">
                 {owner.story_title}
               </h3>
               {owner.story_subtitle && (
-                <p className="font-serif text-sm sm:text-base italic text-stone-600 pt-1">
+                <p className="font-serif text-sm sm:text-base italic text-stone-600">
                   {owner.story_subtitle}
                 </p>
               )}
+              {owner.vision_quote && (
+                <blockquote className="mt-6 pt-6 border-t border-stone-200 pl-4 border-l-2 border-[#780016]">
+                  <p className="text-xs uppercase tracking-[0.2em] font-medium text-[#780016] mb-1.5">
+                    {owner.vision_title || "Our Guiding Promise"}
+                  </p>
+                  <p className="font-serif text-sm sm:text-base text-stone-800 italic leading-relaxed">
+                    &ldquo;{owner.vision_quote}&rdquo;
+                  </p>
+                </blockquote>
+              )}
             </div>
 
-            <div className="space-y-6 text-sm sm:text-base text-stone-700 leading-relaxed">
+            <div className="lg:col-span-8 space-y-6 text-sm sm:text-base text-stone-700 leading-relaxed">
               {owner.story_paragraphs.map((para, idx) => {
                 if (!para || !para.trim()) return null;
 
@@ -420,91 +442,84 @@ const OwnerPage = () => {
 
                 return <p key={idx}>{para}</p>;
               })}
-
-              {owner.vision_quote && (
-                <blockquote className="mt-10 pt-6 border-t border-stone-200 pl-5 border-l-2 border-[#780016]">
-                  <p className="text-xs uppercase tracking-[0.2em] font-medium text-[#780016] mb-1.5">
-                    {owner.vision_title || "Our Guiding Promise"}
-                  </p>
-                  <p className="font-serif text-base sm:text-lg text-stone-900 italic leading-relaxed">
-                    &ldquo;{owner.vision_quote}&rdquo;
-                  </p>
-                </blockquote>
-              )}
             </div>
           </div>
         </section>
 
-        {/* Pillars of Trust — Open Editorial List (No Cards, No Boxes) */}
+        {/* 5. Full-Width Pillars of Uncompromising Trust (Deep Royal Burgundy, Open Editorial List) */}
         {Array.isArray(owner.trust_items) && owner.trust_items.length > 0 && (
-          <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 border-b border-stone-200">
-            <div className="max-w-2xl space-y-2 mb-10 sm:mb-12">
-              <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
-                Founder&apos;s Personal Pledge
-              </p>
-              <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight">
-                {owner.trust_title || "The Pillars of Uncompromising Trust"}
-              </h3>
-              {owner.trust_subtitle && (
-                <p className="font-serif text-sm sm:text-base italic text-stone-600 pt-1">
-                  {owner.trust_subtitle}
+          <section className="w-full bg-[#22070B] text-white py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
+            <div className="w-full max-w-7xl mx-auto">
+              <div className="max-w-3xl space-y-2 mb-12">
+                <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
+                  Founder&apos;s Personal Pledge
                 </p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
-              {owner.trust_items.map((item, idx) => (
-                <div key={idx} className="border-t border-stone-200 pt-5 space-y-2">
-                  <span className="font-serif text-xs uppercase tracking-[0.2em] text-[#780016]">
-                    0{idx + 1}
-                  </span>
-                  <h4 className="font-serif text-lg sm:text-xl font-semibold text-stone-900 leading-snug">
-                    {item.title}
-                  </h4>
-                  <p className="text-sm text-stone-600 leading-relaxed">
-                    {item.desc}
+                <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-white tracking-tight">
+                  {owner.trust_title || "The Pillars of Uncompromising Trust"}
+                </h3>
+                {owner.trust_subtitle && (
+                  <p className="font-serif text-sm sm:text-base italic text-stone-300 pt-1">
+                    {owner.trust_subtitle}
                   </p>
-                </div>
-              ))}
-            </div>
+                )}
+              </div>
 
-            <p className="mt-10 pt-6 border-t border-stone-200 text-xs sm:text-sm text-stone-600 max-w-3xl leading-relaxed">
-              Every order placed on <strong className="text-stone-900 font-semibold">Nari Pehnawa</strong> is individually inspected to founder {owner.name}&apos;s standards before dispatch. We take direct personal accountability for your satisfaction.
-            </p>
-          </section>
-        )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-8">
+                {owner.trust_items.map((item, idx) => (
+                  <div key={idx} className="border-t border-white/15 pt-5 space-y-2">
+                    <span className="font-serif text-xs uppercase tracking-[0.2em] text-[#D4AF37]">
+                      0{idx + 1}
+                    </span>
+                    <h4 className="font-serif text-lg sm:text-xl font-semibold text-white leading-snug">
+                      {item.title}
+                    </h4>
+                    <p className="text-sm text-stone-300 leading-relaxed font-light">
+                      {item.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
 
-        {/* Business Philosophy & Company Values (Static) */}
-        {Array.isArray(DEFAULT_OWNER_DATA.brand_values) && DEFAULT_OWNER_DATA.brand_values.length > 0 && (
-          <section className="w-full max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20 border-b border-stone-200">
-            <div className="max-w-2xl space-y-2 mb-10 sm:mb-12">
-              <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
-                Business Philosophy &amp; Company Values
+              <p className="mt-12 pt-6 border-t border-white/15 text-xs sm:text-sm text-stone-300 max-w-3xl leading-relaxed">
+                Every order placed on <strong className="text-[#D4AF37] font-semibold">Nari Pehnawa</strong> is individually inspected to founder {owner.name}&apos;s standards before dispatch. We take direct personal accountability for your satisfaction.
               </p>
-              <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight">
-                Principles That Guide Every Collection
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-8">
-              {DEFAULT_OWNER_DATA.brand_values.map((val, idx) => (
-                <div key={idx} className="border-t border-stone-200 pt-5 space-y-2">
-                  <h4 className="font-serif text-lg sm:text-xl font-semibold text-stone-900">
-                    {val.title}
-                  </h4>
-                  <p className="text-sm text-stone-600 leading-relaxed">
-                    {val.desc}
-                  </p>
-                </div>
-              ))}
             </div>
           </section>
         )}
 
-        {/* Artisan Making Process — Clean Horizontal Progression (No Cards, No Pills) */}
-        <section className="w-full bg-[#FAF8F5] border-b border-stone-200 py-14 sm:py-20">
-          <div className="w-full max-w-6xl mx-auto px-5 sm:px-8">
-            <div className="max-w-2xl space-y-2 mb-10 sm:mb-12">
+        {/* 6. Full-Width Business Philosophy & Company Values (Warm Ivory) */}
+        {Array.isArray(DEFAULT_OWNER_DATA.brand_values) && DEFAULT_OWNER_DATA.brand_values.length > 0 && (
+          <section className="w-full bg-[#FAF6F0] border-b border-stone-200 py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
+            <div className="w-full max-w-7xl mx-auto">
+              <div className="max-w-2xl space-y-2 mb-12">
+                <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
+                  Business Philosophy &amp; Company Values
+                </p>
+                <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-semibold text-stone-900 tracking-tight">
+                  Principles That Guide Every Collection
+                </h3>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-8">
+                {DEFAULT_OWNER_DATA.brand_values.map((val, idx) => (
+                  <div key={idx} className="border-t border-stone-300 pt-5 space-y-2">
+                    <h4 className="font-serif text-lg sm:text-xl font-semibold text-stone-900">
+                      {val.title}
+                    </h4>
+                    <p className="text-sm text-stone-700 leading-relaxed">
+                      {val.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 7. Full-Width Artisan Making Process (Crisp White) */}
+        <section className="w-full bg-white border-b border-stone-200 py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
+          <div className="w-full max-w-7xl mx-auto">
+            <div className="max-w-2xl space-y-2 mb-12">
               <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
                 Transparent Artisanship
               </p>
@@ -539,39 +554,41 @@ const OwnerPage = () => {
           </div>
         </section>
 
-        {/* Closing Personal Note & Navigation */}
-        <section className="w-full max-w-3xl mx-auto px-5 sm:px-8 py-14 sm:py-20 text-center space-y-6">
-          <p className="text-xs uppercase tracking-[0.25em] text-[#780016] font-medium">
-            A Personal Note From The Founder
-          </p>
-
-          <p className="font-serif text-lg sm:text-xl lg:text-2xl text-stone-800 italic leading-relaxed">
-            &ldquo;When you wear a Nari Pehnawa piece, you are not just wearing clothing; you are honoring the sacred hands of rural Indian weavers and carrying forward our generational heritage with pure pride.&rdquo;
-          </p>
-
-          <div className="space-y-1 pt-1">
-            <p className="font-serif font-semibold text-stone-900 text-lg sm:text-xl">
-              &mdash; {owner.name}
+        {/* 8. Full-Width Closing Personal Note & Navigation (Deep Charcoal) */}
+        <section className="w-full bg-[#140407] text-white py-16 sm:py-24 px-5 sm:px-8">
+          <div className="w-full max-w-4xl mx-auto text-center space-y-6">
+            <p className="text-xs uppercase tracking-[0.26em] text-[#D4AF37] font-medium">
+              A Personal Note From The Founder
             </p>
-            <p className="text-xs text-stone-500 uppercase tracking-[0.2em]">
-              {owner.role}, Nari Pehnawa
-            </p>
-          </div>
 
-          <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
-            <Link
-              to="/new-arrivals"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 bg-[#780016] hover:bg-[#5A0010] text-white font-medium text-xs sm:text-sm tracking-wider uppercase transition-colors"
-            >
-              <span>Shop The Handcrafted Collection</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              to="/"
-              className="w-full sm:w-auto inline-flex items-center justify-center px-7 py-3 border border-stone-300 hover:border-stone-900 text-stone-800 font-medium text-xs sm:text-sm tracking-wider uppercase transition-colors"
-            >
-              Back To Home
-            </Link>
+            <p className="font-serif text-lg sm:text-2xl lg:text-3xl text-stone-100 italic leading-relaxed font-light">
+              &ldquo;When you wear a Nari Pehnawa piece, you are not just wearing clothing; you are honoring the sacred hands of rural Indian weavers and carrying forward our generational heritage with pure pride.&rdquo;
+            </p>
+
+            <div className="space-y-1 pt-2">
+              <p className="font-serif font-semibold text-[#D4AF37] text-lg sm:text-xl">
+                &mdash; {owner.name}
+              </p>
+              <p className="text-xs text-stone-400 uppercase tracking-[0.2em]">
+                {owner.role}, Nari Pehnawa
+              </p>
+            </div>
+
+            <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
+              <Link
+                to="/new-arrivals"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 bg-[#D4AF37] hover:bg-[#c5a02c] text-[#140407] font-semibold text-xs sm:text-sm tracking-wider uppercase transition-colors"
+              >
+                <span>Shop The Handcrafted Collection</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/"
+                className="w-full sm:w-auto inline-flex items-center justify-center px-8 py-3.5 border border-white/30 hover:border-white text-white font-medium text-xs sm:text-sm tracking-wider uppercase transition-colors"
+              >
+                Back To Home
+              </Link>
+            </div>
           </div>
         </section>
 
