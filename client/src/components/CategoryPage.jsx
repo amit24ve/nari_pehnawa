@@ -224,16 +224,26 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
 
   // ── Fetch Flash Sale details from Backend ──
   useEffect(() => {
-    if (slug === "sale") {
+    if (slug !== "sale") return;
+    const loadFlashSale = () => {
       fetch(`${API_BASE_URL}/admin/flash-sale`)
-        .then((r) => r.json())
+        .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (data && data.key === "active_sale") {
+          if (data && (data.is_currently_live || data.is_active)) {
             setFlashSale(data);
+          } else {
+            setFlashSale(null);
           }
         })
         .catch(() => {});
-    }
+    };
+    loadFlashSale();
+    window.addEventListener("np_cache_invalidated", loadFlashSale);
+    window.addEventListener("np_deals_updated", loadFlashSale);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", loadFlashSale);
+      window.removeEventListener("np_deals_updated", loadFlashSale);
+    };
   }, [slug]);
 
   // ── Live Countdown Interval ──
@@ -347,12 +357,12 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
     };
 
     fetchProducts();
-    const onInvalidate = () => fetchProducts();
-    window.addEventListener("np_cache_invalidated", onInvalidate);
-    window.addEventListener("np_announcements_updated", onInvalidate);
+    const handleSync = () => fetchProducts();
+    window.addEventListener("np_cache_invalidated", handleSync);
+    window.addEventListener("np_deals_updated", handleSync);
     return () => {
-      window.removeEventListener("np_cache_invalidated", onInvalidate);
-      window.removeEventListener("np_announcements_updated", onInvalidate);
+      window.removeEventListener("np_cache_invalidated", handleSync);
+      window.removeEventListener("np_deals_updated", handleSync);
     };
   }, [slug]);
 

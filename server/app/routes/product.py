@@ -256,10 +256,11 @@ def get_products(
             # Dedicated BOGO promotional campaign category handling
             if cat_lower in ["bogo", "bogo-sale", "bogo-deals", "buy-1-get-1-free", "buy-one-get-one-free"]:
                 bogo_cond = {
+                    "offer_visibility": {"$ne": False},
+                    "offer_type": {"$ne": "none"},
                     "$or": [
                         {"deal_type": "bogo"},
                         {"deal_text": {"$regex": "bogo", "$options": "i"}},
-                        {"tags": {"$regex": "bogo", "$options": "i"}}
                     ]
                 }
                 if "$and" in query:
@@ -293,6 +294,8 @@ def get_products(
         if deal_type:
             deal_clean = deal_type.strip().lower()
             deal_cond = {
+                "offer_visibility": {"$ne": False},
+                "offer_type": {"$ne": "none"},
                 "$or": [
                     {"deal_type": deal_clean},
                     {"deal_text": {"$regex": re.escape(deal_clean), "$options": "i"}}
@@ -409,6 +412,7 @@ def get_products(
             ]
         }
         active_clause = {
+            "is_deleted": {"$ne": True},
             "$or": [
                 {"is_active": True},
                 {"is_active": {"$exists": False}},
@@ -518,6 +522,21 @@ def get_product_count(
                 query = {"$and": [query, {"$or": dept_clauses}]}
             else:
                 query["$or"] = dept_clauses
+
+        active_clause = {
+            "is_deleted": {"$ne": True},
+            "status": {"$ne": "draft"},
+            "$or": [
+                {"is_active": True},
+                {"is_active": {"$exists": False}},
+            ],
+        }
+        if "$and" in query:
+            query["$and"].append(active_clause)
+        elif query:
+            query = {"$and": [query, active_clause]}
+        else:
+            query = active_clause
 
         count = products_collection.count_documents(query)
         return {"count": count}
@@ -740,6 +759,8 @@ def toggle_bogo_deal(payload: BogoToggleRequest, current_user: dict = Depends(re
 
     update_fields = {
         "deal_type": "bogo",
+        "on_sale": True,
+        "offer_type": "megasale",
         "deal_text": deal_title,
         "sale_title": deal_title,
         "offer_description": (payload.offer_description or "").strip() or None,

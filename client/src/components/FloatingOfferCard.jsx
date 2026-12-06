@@ -31,49 +31,55 @@ const FloatingOfferCard = () => {
   useEffect(() => {
     let isMounted = true;
 
-    // Fetch product / campaign / flash sale data
-    Promise.all([
-      fetch(`${API_BASE_URL}/admin/flash-sale`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch(`${API_BASE_URL}/campaign/active`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch(`${API_BASE_URL}/products/?limit=1`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([flash, camp, prods]) => {
-      if (!isMounted) return;
+    const loadOffer = () => {
+      Promise.all([
+        fetch(`${API_BASE_URL}/admin/flash-sale`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE_URL}/campaign/active`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`${API_BASE_URL}/products/?limit=1`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]).then(([flash, camp, prods]) => {
+        if (!isMounted) return;
 
-      const isFlashLive = flash?.is_active && (flash?.is_currently_live || flash?.status === "live");
-      const hasActiveSales = Array.isArray(flash?.active_sales) && flash.active_sales.filter(s => s.is_active).length > 0;
-      const isLiveSale = isFlashLive || hasActiveSales;
+        const isFlashLive = flash?.is_active && (flash?.is_currently_live || flash?.status === "live");
+        const hasActiveSales = Array.isArray(flash?.active_sales) && flash.active_sales.filter(s => s.is_active && (s.is_currently_live || s.status === "live")).length > 0;
+        const isLiveSale = isFlashLive || hasActiveSales;
 
-      // Hide card completely if sale is paused or inactive in admin
-      if (!isLiveSale) {
-        setIsActive(false);
-        return;
-      }
+        // Hide card completely if sale is paused or inactive in admin
+        if (!isLiveSale) {
+          setIsActive(false);
+          return;
+        }
 
-      setIsActive(true);
+        setIsActive(true);
 
-      const activeFlash = isFlashLive ? flash : (flash.active_sales.find(s => s.is_active) || flash.active_sales[0]);
-      const fallbackProdImg = (Array.isArray(prods) && prods[0]?.image) ? prods[0].image : "";
-      const campImg = camp?.left_image || camp?.slots?.[0]?.product?.image || camp?.full_banner_image || "";
-      const finalImage = (activeFlash?.banner_image && activeFlash.banner_image.trim()) || campImg || fallbackProdImg;
+        const activeFlash = isFlashLive ? flash : (flash.active_sales.find(s => s.is_active) || flash.active_sales[0]);
+        const fallbackProdImg = (Array.isArray(prods) && prods[0]?.image) ? prods[0].image : "";
+        const campImg = camp?.left_image || camp?.slots?.[0]?.product?.image || camp?.full_banner_image || "";
+        const finalImage = (activeFlash?.banner_image && activeFlash.banner_image.trim()) || campImg || fallbackProdImg;
 
-      const deal =
-        activeFlash?.deal_text ||
-        (activeFlash?.deal_type === "buy5get2" ? "BUY 5 GET 2 FREE" : "") ||
-        (activeFlash?.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "") ||
-        camp?.discount_text ||
-        "BUY 5 GET 2 FREE";
+        const deal =
+          activeFlash?.deal_text ||
+          (activeFlash?.deal_type === "buy5get2" ? "BUY 5 GET 2 FREE" : "") ||
+          (activeFlash?.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "") ||
+          camp?.discount_text ||
+          "BUY 5 GET 2 FREE";
 
-      setOfferData((prev) => ({
-        ...prev,
-        title: activeFlash?.title || camp?.title || prev.title,
-        deal_text: deal,
-        image: finalImage,
-        link: "/category/sale"
-      }));
-    });
+        setOfferData((prev) => ({
+          ...prev,
+          title: activeFlash?.title || camp?.title || prev.title,
+          deal_text: deal,
+          image: finalImage,
+          link: "/category/sale"
+        }));
+      });
+    };
 
+    loadOffer();
+    window.addEventListener("np_cache_invalidated", loadOffer);
+    window.addEventListener("np_deals_updated", loadOffer);
     return () => {
       isMounted = false;
+      window.removeEventListener("np_cache_invalidated", loadOffer);
+      window.removeEventListener("np_deals_updated", loadOffer);
     };
   }, []);
 

@@ -11,29 +11,40 @@ const FestiveEventBanner = () => {
 
     useEffect(() => {
         let isMounted = true;
-        fetch(`${API_BASE_URL}/admin/flash-sale`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data) => {
-                if (!isMounted || !data) return;
-                // Only show if campaign is active and currently live!
-                const isLive = data.is_active && (data.is_currently_live || data.status === "live");
-                const activeSales = Array.isArray(data.active_sales) ? data.active_sales.filter(s => s.is_active && (s.is_currently_live || s.status === "live")) : [];
+        const loadSale = () => {
+            fetch(`${API_BASE_URL}/admin/flash-sale`)
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => {
+                    if (!isMounted) return;
+                    if (!data) {
+                        setSale(null);
+                        return;
+                    }
+                    // Only show if campaign is active and currently live!
+                    const isLive = data.is_active && (data.is_currently_live || data.status === "live");
+                    const activeSales = Array.isArray(data.active_sales) ? data.active_sales.filter(s => s.is_active && (s.is_currently_live || s.status === "live")) : [];
 
-                if (isLive) {
-                    setSale(data);
-                } else if (activeSales.length > 0) {
-                    setSale(activeSales[0]);
-                } else {
-                    // Campaign is PAUSED or INACTIVE in admin - DO NOT SHOW!
-                    setSale(null);
-                }
-            })
-            .catch(() => {
-                if (isMounted) setSale(null);
-            });
+                    if (isLive) {
+                        setSale(data);
+                    } else if (activeSales.length > 0) {
+                        setSale(activeSales[0]);
+                    } else {
+                        // Campaign is PAUSED or INACTIVE in admin - DO NOT SHOW!
+                        setSale(null);
+                    }
+                })
+                .catch(() => {
+                    if (isMounted) setSale(null);
+                });
+        };
 
+        loadSale();
+        window.addEventListener("np_cache_invalidated", loadSale);
+        window.addEventListener("np_deals_updated", loadSale);
         return () => {
             isMounted = false;
+            window.removeEventListener("np_cache_invalidated", loadSale);
+            window.removeEventListener("np_deals_updated", loadSale);
         };
     }, []);
 

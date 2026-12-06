@@ -737,6 +737,7 @@ def get_slider_products(
     if valid_oids:
         query: dict = {
             "_id": {"$in": valid_oids},
+            "is_deleted": {"$ne": True},
             "is_active": {"$ne": False},
             "status": {"$ne": "draft"},
             "approval_status": {"$in": [None, "approved", "active"]},
@@ -749,6 +750,7 @@ def get_slider_products(
         dt_filter = deal_type or config.get("deal_type_filter")
         if dt_filter and dt_filter != "all":
             query["deal_type"] = dt_filter
+            query["offer_visibility"] = {"$ne": False}
 
         min_p = min_price if min_price is not None else config.get("min_price")
         max_p = max_price if max_price is not None else config.get("max_price")
@@ -789,7 +791,7 @@ def get_slider_products(
             if only_in_stock and total_stock <= 0 and not p.get("sizes"):
                 continue
 
-            deal = p.get("deal_type")
+            deal = p.get("deal_type") if p.get("offer_visibility") is not False else None
             if deal == "bogo":
                 badge = "BUY 1 GET 1 FREE"
             elif disc_pct > 0:

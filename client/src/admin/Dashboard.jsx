@@ -173,7 +173,7 @@ const SVGDonutChart = ({ data = [], height = 140 }) => {
   );
 };
 
-const StatCard = ({ title, value, change, icon: Icon, trend, color = 'cyan' }) => {
+const StatCard = ({ title, value, change, subtitle, icon: Icon, trend, color = 'cyan' }) => {
   const colorClasses = {
     cyan: 'from-cyan-500 to-cyan-600 text-white shadow-cyan-100',
     blue: 'from-blue-500 to-indigo-600 text-white shadow-blue-100',
@@ -186,7 +186,9 @@ const StatCard = ({ title, value, change, icon: Icon, trend, color = 'cyan' }) =
       <div>
         <div className="text-[11px] text-gray-500 mb-1 uppercase tracking-wider font-bold">{title}</div>
         <div className="text-2xl font-bold text-gray-900 font-mono tracking-tight">{value}</div>
-        {change !== undefined && (
+        {subtitle ? (
+          <div className="mt-2 text-[11px] text-gray-500 font-medium">{subtitle}</div>
+        ) : change !== undefined && (
           <div className="flex items-center gap-1 mt-2 text-xs text-gray-400 font-medium">
             <span>vs last month</span>
             <span className={`font-bold flex items-center gap-0.5 ${
@@ -311,6 +313,15 @@ const Dashboard = () => {
 
   useEffect(() => {
     fetchDashboardData();
+    const handleSync = () => fetchDashboardData();
+    window.addEventListener("np_cache_invalidated", handleSync);
+    window.addEventListener("np_deals_updated", handleSync);
+    window.addEventListener("np_announcements_updated", handleSync);
+    return () => {
+      window.removeEventListener("np_cache_invalidated", handleSync);
+      window.removeEventListener("np_deals_updated", handleSync);
+      window.removeEventListener("np_announcements_updated", handleSync);
+    };
   }, []);
 
   const formatCurrency = (amount) => {
@@ -452,9 +463,12 @@ const Dashboard = () => {
         />
         <StatCard
           title="Total Products"
-          value={(dashboardStats ? (dashboardStats.total_products ?? 0) : 1800).toLocaleString()}
-          change="0.0%"
-          trend="up"
+          value={(dashboardStats ? (dashboardStats.total_products ?? 0) : 0).toLocaleString()}
+          subtitle={
+            dashboardStats
+              ? `Active: ${dashboardStats.active_products ?? dashboardStats.total_products ?? 0} · Inactive: ${dashboardStats.inactive_products ?? 0} · Live Offers: ${dashboardStats.active_deals ?? 0}`
+              : "Loading live count..."
+          }
           icon={Package}
           color="orange"
         />

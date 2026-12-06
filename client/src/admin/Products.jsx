@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { formatIndianDate } from "../utils/dateTime";
 import SizePricingMatrix from "./SizePricingMatrix";
 import SmartImage from "../components/SmartImage";
+import { broadcastCacheInvalidation } from "../utils/cacheSync";
 import {
     X,
     Plus,
@@ -625,12 +626,15 @@ const Products = () => {
                               bogo_start_date: null,
                               bogo_end_date: null,
                               offer_visibility: false,
+                              on_sale: false,
+                              offer_type: "none",
                           }
                         : item
                 )
             );
             window.dispatchEvent(new Event("np_announcements_updated"));
             window.dispatchEvent(new Event("np_deals_updated"));
+            broadcastCacheInvalidation(["products", "deals", "all"]);
             showDealToast(`Deal deactivated for "${p.title || p.name}".`);
         } catch (err) {
             console.error("Immediate deal deactivation error:", err);
@@ -803,6 +807,7 @@ const Products = () => {
             await fetchProducts();
             window.dispatchEvent(new Event("np_announcements_updated"));
             window.dispatchEvent(new Event("np_deals_updated"));
+            broadcastCacheInvalidation(["products", "deals", "all"]);
             setTimeout(() => {
                 setDealModalProduct(null);
                 setDealSuccessMsg("");
@@ -1080,6 +1085,7 @@ const Products = () => {
             setEditingProductId(null);
             setFormData(emptyForm);
             fetchProducts();
+            broadcastCacheInvalidation(["products", "deals", "all"]);
         } catch (err) {
             alert(`Error saving product: ${err.message}`);
         }
@@ -1540,6 +1546,7 @@ const Products = () => {
             // Remove from state immediately and refresh product list
             setProducts(prev => prev.filter(p => p.id !== productId && p._id !== productId));
             fetchProducts();
+            broadcastCacheInvalidation(["products", "deals", "all"]);
         } catch (err) {
             alert(`Error: ${err.message}`);
         }

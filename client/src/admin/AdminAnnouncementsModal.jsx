@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { formatIndianDateTime, getIndianDateInputValue } from "../utils/dateTime";
+import { broadcastCacheInvalidation } from "../utils/cacheSync";
 import {
   Sparkles,
   Plus,
@@ -530,6 +531,7 @@ const AdminAnnouncementsModal = () => {
       }
 
       setShowCampaignModal(false);
+      broadcastCacheInvalidation(["deals", "products", "all"]);
       showToast("Flash sale campaign saved successfully!");
     } catch (e) {
       alert(`Save error: ${e.message}`);
@@ -547,6 +549,7 @@ const AdminAnnouncementsModal = () => {
       });
       if (!res.ok) throw new Error("Delete failed");
       await fetchFlashSales();
+      broadcastCacheInvalidation(["deals", "products", "all"]);
       showToast("Campaign deleted.");
     } catch (e) {
       alert(`Delete error: ${e.message}`);
@@ -564,6 +567,7 @@ const AdminAnnouncementsModal = () => {
       });
       if (!res.ok) throw new Error("Failed to update status");
       await fetchFlashSales();
+      broadcastCacheInvalidation(["deals", "products", "all"]);
       showToast(newStatus ? "Campaign activated!" : "Campaign paused.");
     } catch (e) {
       alert(`Toggle failed: ${e.message}`);

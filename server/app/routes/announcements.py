@@ -364,7 +364,13 @@ def get_promotions_central_hub(current_user: dict = Depends(require_admin)):
         })
 
     # 3. Buy 1 Get 1 Free (BOGO) Products (existing product deal engine)
-    bogo_prods = list(db["products"].find({"deal_type": "bogo", "is_deleted": {"$ne": True}}, {"name": 1, "title": 1, "deal_text": 1, "bogo_start_date": 1, "bogo_end_date": 1}))
+    bogo_prods = list(db["products"].find({
+        "deal_type": "bogo",
+        "is_deleted": {"$ne": True},
+        "is_active": {"$ne": False},
+        "offer_visibility": {"$ne": False},
+        "offer_type": {"$ne": "none"},
+    }, {"name": 1, "title": 1, "deal_text": 1, "bogo_start_date": 1, "bogo_end_date": 1}))
     if bogo_prods:
         promotions.append({
             "id": "bogo_catalog_group",
@@ -380,7 +386,14 @@ def get_promotions_central_hub(current_user: dict = Depends(require_admin)):
         })
 
     # 4. Product & Mega Sale Discounts
-    sale_count = db["products"].count_documents({"on_sale": True, "is_deleted": {"$ne": True}, "deal_type": {"$ne": "bogo"}})
+    sale_count = db["products"].count_documents({
+        "on_sale": True,
+        "is_deleted": {"$ne": True},
+        "is_active": {"$ne": False},
+        "offer_visibility": {"$ne": False},
+        "offer_type": {"$nin": ["none", None]},
+        "deal_type": {"$ne": "bogo"},
+    })
     if sale_count > 0:
         promotions.append({
             "id": "product_discounts_group",

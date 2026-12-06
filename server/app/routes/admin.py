@@ -25,8 +25,78 @@ def get_dashboard_stats(current_user: dict = Depends(require_admin)):
         total_orders = len(orders)
         total_revenue = sum(float(order.get("total", 0) or 0) for order in orders if order.get("status") not in ["cancelled", "refunded"])
         
-        # Get total products count
-        total_products = db["products"].count_documents({})
+        # Get exact product counts (exclude deleted & draft/inactive from active catalog count)
+        from app.routes.product import _auto_expire_product_deals, _parse_iso_datetime
+        _auto_expire_product_deals(db)
+        now_utc_dt = datetime.now(timezone.utc)
+
+        active_product_filter = {
+            "is_deleted": {"$ne": True},
+            "is_active": {"$ne": False},
+            "status": {"$ne": "draft"},
+        }
+        inactive_product_filter = {
+            "is_deleted": {"$ne": True},
+            "$or": [
+                {"is_active": False},
+                {"status": "draft"},
+            ],
+        }
+        active_products = db["products"].count_documents(active_product_filter)
+        inactive_products = db["products"].count_documents(inactive_product_filter)
+        total_products = active_products
+
+        # Exact BOGO & Mega Sale offer counts (never count inactive/hidden/expired/deleted deals)
+        active_bogo_offers = 0
+        active_mega_sale_offers = 0
+        inactive_product_deals = 0
+        for p in db["products"].find({"is_deleted": {"$ne": True}}, {
+            "is_active": 1, "status": 1, "deal_type": 1, "deal_text": 1,
+            "on_sale": 1, "offer_type": 1, "offer_visibility": 1,
+            "mega_sale_price": 1, "bogo_start_date": 1, "bogo_end_date": 1
+        }):
+            is_prod_active = (p.get("is_active") is not False) and (p.get("status") != "draft")
+            is_visible = p.get("offer_visibility") is not False
+            start_dt = _parse_iso_datetime(p.get("bogo_start_date"))
+            end_dt = _parse_iso_datetime(p.get("bogo_end_date"))
+            within_sched = (not start_dt or now_utc_dt >= start_dt) and (not end_dt or now_utc_dt <= end_dt)
+            dt_val = str(p.get("deal_type") or "").strip().lower()
+            is_bogo = dt_val == "bogo"
+            is_mega = (
+                bool(p.get("on_sale"))
+                and p.get("offer_type") not in ["none", None]
+                and not is_bogo
+                and (
+                    bool(p.get("deal_text"))
+                    or p.get("offer_type") in ["megasale", "flash_sale"]
+                    or float(p.get("mega_sale_price") or 0) > 0
+                )
+            )
+            if is_bogo:
+                if is_prod_active and is_visible and within_sched:
+                    active_bogo_offers += 1
+                else:
+                    inactive_product_deals += 1
+            elif is_mega:
+                if is_prod_active and is_visible and within_sched:
+                    active_mega_sale_offers += 1
+                else:
+                    inactive_product_deals += 1
+
+        now_ist = get_now_ist()
+        flash_campaigns = list(db["flash_sales"].find({}))
+        active_flash_campaigns = 0
+        inactive_flash_campaigns = 0
+        for fc in flash_campaigns:
+            is_live, _, _ = evaluate_sale_live(fc, now_ist)
+            if is_live:
+                active_flash_campaigns += 1
+            else:
+                inactive_flash_campaigns += 1
+
+        active_deals = active_bogo_offers + active_mega_sale_offers
+        inactive_deals = inactive_product_deals + inactive_flash_campaigns
+        total_deals = active_deals + inactive_deals
         
         # Get total categories count
         total_categories = db["categories"].count_documents({})
@@ -121,6 +191,16 @@ def get_dashboard_stats(current_user: dict = Depends(require_admin)):
             "total_orders": total_orders,
             "total_revenue": total_revenue,
             "total_products": total_products,
+            "active_products": active_products,
+            "inactive_products": inactive_products,
+            "catalog_products_including_inactive": active_products + inactive_products,
+            "active_bogo_offers": active_bogo_offers,
+            "active_mega_sale_offers": active_mega_sale_offers,
+            "active_flash_campaigns": active_flash_campaigns,
+            "inactive_flash_campaigns": inactive_flash_campaigns,
+            "active_deals": active_deals,
+            "inactive_deals": inactive_deals,
+            "total_deals": total_deals,
             "total_categories": total_categories,
             "total_visitors": total_visitors,
             "total_carts": total_carts,
@@ -317,6 +397,9 @@ def sync_flash_sales_to_products(db):
     products_col.update_many({}, {
         "$set": {
             "on_sale": False,
+            "offer_type": "none",
+            "offer_visibility": False,
+            "mega_sale_price": None,
             "sale_title": None,
             "deal_text": None,
             "deal_type": None,
@@ -346,6 +429,8 @@ def sync_flash_sales_to_products(db):
         sale_update = {
             "$set": {
                 "on_sale": True,
+                "offer_type": "megasale",
+                "offer_visibility": True,
                 "sale_title": s_title,
                 "deal_text": s_deal_text,
                 "deal_type": s_deal_type,
@@ -355,7 +440,7 @@ def sync_flash_sales_to_products(db):
         }
         
         if ttype == "all":
-            res = products_col.update_many({}, sale_update)
+            res = products_col.update_many({"is_deleted": {"$ne": True}, "is_active": {"$ne": False}}, sale_update)
             total_affected += res.modified_count
         elif ttype == "category" and tcat:
             if tpids and len(tpids) > 0:
