@@ -549,7 +549,10 @@ def delete_flash_sale_by_id(sale_id: str, current_user: dict = Depends(require_a
     res = sales_col.delete_one(query)
     if res.deleted_count == 0:
         sales_col.delete_one({"key": sale_id})
-        
+    # Also deactivate legacy single-campaign fallback if no campaigns remain
+    if sales_col.count_documents({}) == 0:
+        db["flash_sale"].update_one({"key": "active_sale"}, {"$set": {"is_active": False, "updated_at": get_now_ist().isoformat()}})
+
     affected = sync_flash_sales_to_products(db)
     clear_api_cache()
     

@@ -29,6 +29,7 @@ const OwnerManagement = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const fileInputRef = useRef(null);
 
@@ -36,7 +37,9 @@ const OwnerManagement = () => {
     name: "Pooja Verma",
     role: "Founder",
     tagline: "Timeless Indian Heritage • Handcrafted Luxury Ethnic Wear",
+    introduction: "Founded by Pooja Verma, Nari Pehnawa is a woman-led Indian ethnic wear label rooted in the handloom heritage of Uttar Pradesh — bringing breathable, heirloom-grade craftsmanship into everyday wardrobes.",
     quote: "My dream has always been to bring the royal elegance of authentic Indian handlooms into everyday life — handcrafted for women, by women, with uncompromised fabric purity, honest pricing, and genuine trust.",
+    description: "Working directly with generational master weavers and rural women tailors across Uttar Pradesh, Pooja Verma personally oversees fabric purity, thread count density, color-fastness, and true Indian fit margins so every garment reflects honest pricing and lasting craft.",
     image: "/pooja-verma.jpg",
     origin: "Deoria & Sultanpur, Uttar Pradesh (Traditional Purvanchal Handloom & Artisan Heartland)",
     education: "Bachelor of Arts (B.A.) • Rishi Raj Mahavidyalaya, Katka, Sultanpur (Dr. Ram Manohar Lohia Avadh University, RMLAU)",
@@ -117,20 +120,17 @@ const OwnerManagement = () => {
         if (data && data.name) {
           setOwnerData((prev) => ({
             ...prev,
-            ...data,
+            name: data.name ?? prev.name,
             role: data.role || prev.role || "Founder",
-            story_paragraphs:
-              Array.isArray(data.story_paragraphs) && data.story_paragraphs.length > 0
-                ? data.story_paragraphs
-                : prev.story_paragraphs,
-            trust_items:
-              Array.isArray(data.trust_items) && data.trust_items.length > 0
-                ? data.trust_items
-                : prev.trust_items,
-            brand_values:
-              Array.isArray(data.brand_values) && data.brand_values.length > 0
-                ? data.brand_values
-                : prev.brand_values
+            tagline: data.tagline ?? prev.tagline,
+            introduction: data.introduction ?? prev.introduction,
+            quote: data.quote ?? prev.quote,
+            description: data.description ?? prev.description,
+            image: data.image ?? prev.image,
+            origin: data.origin ?? prev.origin,
+            education: data.education ?? prev.education,
+            craft_expertise: data.craft_expertise ?? prev.craft_expertise,
+            core_mission: data.core_mission ?? prev.core_mission,
           }));
         }
       }
@@ -277,10 +277,23 @@ const OwnerManagement = () => {
     setMessage({ type: "", text: "" });
 
     try {
+      const payload = {
+        name: ownerData.name,
+        role: ownerData.role,
+        tagline: ownerData.tagline,
+        introduction: ownerData.introduction,
+        quote: ownerData.quote,
+        description: ownerData.description,
+        image: ownerData.image,
+        origin: ownerData.origin,
+        education: ownerData.education,
+        craft_expertise: ownerData.craft_expertise,
+        core_mission: ownerData.core_mission,
+      };
       const res = await fetch(`${API_BASE}/owner/`, {
         method: "PUT",
         headers: getAuthHeaders(),
-        body: JSON.stringify(ownerData)
+        body: JSON.stringify(payload)
       });
 
       const data = await res.json();
@@ -288,7 +301,7 @@ const OwnerManagement = () => {
         window.dispatchEvent(new Event("np_cache_invalidated"));
         setMessage({
           type: "success",
-          text: "Owner & Founder profile updated successfully! The live page is now updated."
+          text: "Owner profile updated and synchronized! The live Owner page now reflects these changes."
         });
         setTimeout(() => setMessage({ type: "", text: "" }), 5000);
       } else {
@@ -338,7 +351,14 @@ const OwnerManagement = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowPreview((v) => !v)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition cursor-pointer"
+          >
+            <span>{showPreview ? "Hide Preview" : "Preview Content"}</span>
+          </button>
           <Link
             to="/owner"
             target="_blank"
@@ -471,7 +491,7 @@ const OwnerManagement = () => {
 
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Owner Introduction / Tagline
+                  Brand Tagline
                 </label>
                 <input
                   type="text"
@@ -481,9 +501,65 @@ const OwnerManagement = () => {
                   className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#C59B27]" />
+                  <span>Roots &amp; Regional Heritage</span>
+                </label>
+                <input
+                  type="text"
+                  value={ownerData.origin}
+                  onChange={(e) => handleInputChange("origin", e.target.value)}
+                  placeholder="e.g. Deoria & Sultanpur, Uttar Pradesh"
+                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <GraduationCap className="w-3.5 h-3.5 text-[#C59B27]" />
+                  <span>Education &amp; Background</span>
+                </label>
+                <input
+                  type="text"
+                  value={ownerData.education}
+                  onChange={(e) => handleInputChange("education", e.target.value)}
+                  placeholder="e.g. Bachelor of Arts (B.A.) • Rishi Raj Mahavidyalaya, Katka, Sultanpur (RMLAU)"
+                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-[#C59B27]" />
+                  <span>Craft Expertise</span>
+                </label>
+                <input
+                  type="text"
+                  value={ownerData.craft_expertise}
+                  onChange={(e) => handleInputChange("craft_expertise", e.target.value)}
+                  placeholder="e.g. Direct Loom Curation & Pure Cotton Quality Testing"
+                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-[#C59B27]" />
+                  <span>Core Mission</span>
+                </label>
+                <input
+                  type="text"
+                  value={ownerData.core_mission}
+                  onChange={(e) => handleInputChange("core_mission", e.target.value)}
+                  placeholder="e.g. Women Self-Reliance, Artisan Empowerment & Accessible Luxury"
+                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
+                />
+              </div>
             </div>
 
-            {/* Owner Thoughts / Personal Message */}
+            {/* Featured Quote / Owner Thoughts */}
             <div className="pt-2 border-t border-slate-100">
               <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                 <Quote className="w-3.5 h-3.5 text-[#780016]" />
@@ -500,79 +576,77 @@ const OwnerManagement = () => {
           </div>
         </div>
 
-        {/* Narrative Story Section */}
+        {/* Owner Introduction & Owner Description (Dynamic Editors) */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-[#780016]" />
-              <span>Detailed Origin Story &amp; Brand Journey (The Journey of Nari Pehnawa)</span>
+              <span>Owner Introduction &amp; Description</span>
             </h3>
-            <button
-              type="button"
-              onClick={handleAddParagraph}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#780016] hover:text-[#5A0010] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Paragraph</span>
-            </button>
+            <span className="text-[11px] text-slate-500">
+              Only Owner Image, Introduction, Thoughts, Description &amp; Profile Details are dynamic; all brand story &amp; business sections remain static.
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Story Title
-              </label>
-              <input
-                type="text"
-                value={ownerData.story_title}
-                onChange={(e) => handleInputChange("story_title", e.target.value)}
-                placeholder="The Journey of Nari Pehnawa"
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Story Subtitle
-              </label>
-              <input
-                type="text"
-                value={ownerData.story_subtitle}
-                onChange={(e) => handleInputChange("story_subtitle", e.target.value)}
-                placeholder="From Generational Weaving Looms to Wardrobes Across India"
-                className="w-full px-3.5 py-2 text-xs font-semibold text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-3 pt-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              Story Paragraphs (Clean full-width reading flow):
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Owner Introduction
             </label>
-            {ownerData.story_paragraphs.map((para, idx) => (
-              <div key={idx} className="flex gap-2 items-start">
-                <span className="text-xs font-mono font-bold text-slate-400 mt-2.5 w-6 text-right">
-                  {idx + 1}.
-                </span>
-                <textarea
-                  rows={3}
-                  value={para}
-                  onChange={(e) => handleParagraphChange(idx, e.target.value)}
-                  placeholder={`Paragraph ${idx + 1}...`}
-                  className="flex-1 p-3 text-xs text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleRemoveParagraph(idx)}
-                  disabled={ownerData.story_paragraphs.length <= 1}
-                  className="p-2 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer mt-2"
-                  title="Remove this paragraph"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+            <textarea
+              rows={3}
+              value={ownerData.introduction || ""}
+              onChange={(e) => handleInputChange("introduction", e.target.value)}
+              placeholder="Write the owner's introduction..."
+              className="w-full p-3 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Owner Description (line breaks &amp; formatting preserved)
+            </label>
+            <textarea
+              rows={4}
+              value={ownerData.description || ""}
+              onChange={(e) => handleInputChange("description", e.target.value)}
+              placeholder="Write the owner's detailed description..."
+              className="w-full p-3 text-xs font-medium text-slate-800 rounded-xl border border-slate-200 focus:outline-none focus:border-[#780016] focus:ring-1 focus:ring-[#780016]"
+            />
           </div>
         </div>
+
+        {/* Live Content Preview */}
+        {showPreview && (
+          <div className="bg-stone-50 p-6 rounded-2xl border border-stone-200 space-y-4">
+            <div className="text-xs font-bold uppercase tracking-widest text-[#780016]">
+              Live Content Preview
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+              <div className="md:col-span-4">
+                <img
+                  src={currentImgUrl}
+                  alt={ownerData.name}
+                  className="w-full max-w-[220px] aspect-[3/4] object-cover object-top rounded-xl border border-stone-200"
+                />
+              </div>
+              <div className="md:col-span-8 space-y-3">
+                <div className="text-xs uppercase tracking-widest text-[#780016] font-semibold">{ownerData.role}</div>
+                <h4 className="font-serif text-2xl font-bold text-stone-900">{ownerData.name}</h4>
+                <p className="text-xs italic text-stone-600">{ownerData.tagline}</p>
+                {ownerData.introduction && (
+                  <p className="text-xs text-stone-800 whitespace-pre-line leading-relaxed">{ownerData.introduction}</p>
+                )}
+                <blockquote className="pl-4 border-l-2 border-[#780016] italic text-xs text-stone-700">
+                  &ldquo;{ownerData.quote}&rdquo;
+                </blockquote>
+                {ownerData.description && (
+                  <p className="text-xs text-stone-700 whitespace-pre-line leading-relaxed">{ownerData.description}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
 
         {/* Bottom Save Bar */}
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">

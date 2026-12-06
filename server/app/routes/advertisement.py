@@ -225,12 +225,12 @@ def _hydrate_ad_products(db, ad_doc: dict) -> List[dict]:
     return hydrated
 
 
-def _sync_product_ad_to_slider(db, doc: dict) -> None:
+def _sync_product_ad_to_slider(db, doc: dict, removed_ids: Optional[set] = None) -> None:
     """
-    When an Internal Product-Based Advertisement is created/updated,
-    automatically populate its primary image from its first active product if unset.
-    Does NOT write into ad_slider_campaign.selected_product_ids so unchecking or
-    deactivating an ad removes its products immediately.
+    Synchronize Internal Product-Based Advertisements with ad_slider_campaign:
+    - Populates primary image if unset.
+    - Removes unchecked or deactivated ad product IDs (unless still active in another product ad).
+    - Merges active ad product IDs without creating duplicates.
     """
     if (doc.get("ad_source") or "external").strip().lower() != "product":
         return
@@ -239,6 +239,50 @@ def _sync_product_ad_to_slider(db, doc: dict) -> None:
         doc["image"] = prods[0].get("image") or ""
         if doc.get("_id"):
             db["advertisements"].update_one({"_id": doc["_id"]}, {"$set": {"image": doc["image"]}})
+
+    placement = (doc.get("placement") or "below_hero").strip().lower()
+    is_live_slider = bool(doc.get("is_active")) and doc.get("status") == "active" and placement in ("below_hero", "homepage_slider", "")
+
+    cfg = db["admin_settings"].find_one({"key": "ad_slider_campaign"}) or {}
+    existing_ids = [str(x) for x in (cfg.get("selected_product_ids") or []) if str(x).strip()]
+
+    # Determine IDs still active in OTHER product-based slider ads so we never remove shared items
+    other_active_ids = set()
+    cur_id = str(doc.get("_id") or doc.get("id") or "")
+    for other in db["advertisements"].find({"ad_source": "product", "is_active": True, "status": "active"}):
+        if str(other.get("_id") or "") == cur_id:
+            continue
+        opl = (other.get("placement") or "below_hero").strip().lower()
+        if opl in ("below_hero", "homepage_slider", ""):
+            for pid in (other.get("product_ids") or []):
+                other_active_ids.add(str(pid).strip())
+
+    to_remove = set(str(x) for x in (removed_ids or set()))
+    if not is_live_slider:
+        to_remove.update(str(x) for x in (doc.get("product_ids") or []))
+    to_remove -= other_active_ids
+
+    merged = [x for x in existing_ids if x not in to_remove]
+    if is_live_slider:
+        seen = set(merged)
+        for pid in (doc.get("product_ids") or []):
+            spid = str(pid).strip()
+            if spid and spid not in seen:
+                seen.add(spid)
+                merged.append(spid)
+
+    db["admin_settings"].update_one(
+        {"key": "ad_slider_campaign"},
+        {
+            "$set": {
+                "key": "ad_slider_campaign",
+                "is_enabled": True,
+                "selected_product_ids": merged,
+                "updated_at": now_utc(),
+            }
+        },
+        upsert=True,
+    )
 
 
 def _parse_ad_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
@@ -489,6 +533,9 @@ def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid ad id")
 
+    prev_doc = db["advertisements"].find_one({"_id": oid}) or {}
+    prev_pids = set(str(x) for x in (prev_doc.get("product_ids") or []))
+
     update = data.model_dump()
     update["is_active"] = (update.get("status") not in ("draft", "paused", "archived")) and bool(update.get("is_active", True))
     update["updated_at"] = now_utc()
@@ -497,7 +544,8 @@ def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
     )
     if not result:
         raise HTTPException(status_code=404, detail="Advertisement not found")
-    _sync_product_ad_to_slider(db, result)
+    new_pids = set(str(x) for x in (result.get("product_ids") or []))
+    _sync_product_ad_to_slider(db, result, removed_ids=prev_pids - new_pids)
     clear_api_cache()
     return _fmt(result)
 
@@ -518,6 +566,7 @@ def update_ad_status(ad_id: str, payload: AdStatusPatch, _admin=Depends(require_
     )
     if not res:
         raise HTTPException(status_code=404, detail="Advertisement not found")
+    _sync_product_ad_to_slider(db, res)
     clear_api_cache()
     return _fmt(res)
 
@@ -549,9 +598,14 @@ def delete_ad(ad_id: str, _admin=Depends(require_admin)):
         oid = ObjectId(ad_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid ad id")
+    ad_doc = db["advertisements"].find_one({"_id": oid})
     res = db["advertisements"].delete_one({"_id": oid})
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Advertisement not found")
+    if ad_doc:
+        ad_doc["is_active"] = False
+        ad_doc["status"] = "archived"
+        _sync_product_ad_to_slider(db, ad_doc)
     clear_api_cache()
     return {"message": "Advertisement deleted successfully"}
 
@@ -567,7 +621,14 @@ def toggle_ad(ad_id: str, _admin=Depends(require_admin)):
     if not ad:
         raise HTTPException(status_code=404, detail="Advertisement not found")
     new_active = not ad.get("is_active", True)
-    db["advertisements"].update_one({"_id": oid}, {"$set": {"is_active": new_active}})
+    new_status = "active" if new_active else "paused"
+    updated = db["advertisements"].find_one_and_update(
+        {"_id": oid},
+        {"$set": {"is_active": new_active, "status": new_status, "updated_at": now_utc()}},
+        return_document=True,
+    )
+    if updated:
+        _sync_product_ad_to_slider(db, updated)
     clear_api_cache()
     return {"id": ad_id, "is_active": new_active}
 
@@ -668,42 +729,41 @@ def get_slider_products(
             "updated_at": str(ad.get("updated_at") or ad.get("created_at") or ""),
         })
 
-    # 2. Fetch ALL eligible active products from the live catalog (ordered with any admin-pinned items first, then newest)
+    # 2. Admin-selected product list
     selected_pids = config.get("selected_product_ids") or []
     valid_oids = [ObjectId(pid) for pid in selected_pids if ObjectId.is_valid(pid)]
 
-    query: dict = {
-        "is_active": {"$ne": False},
-        "is_deleted": {"$ne": True},
-        "status": {"$ne": "draft"},
-        "approval_status": {"$in": [None, "approved", "active"]},
-    }
-
-    cat_filter = category or config.get("category_filter")
-    if cat_filter and cat_filter != "all":
-        query["category"] = cat_filter
-
-    dt_filter = deal_type or config.get("deal_type_filter")
-    if dt_filter and dt_filter != "all":
-        query["deal_type"] = dt_filter
-
-    min_p = min_price if min_price is not None else config.get("min_price")
-    max_p = max_price if max_price is not None else config.get("max_price")
-    if min_p is not None or max_p is not None:
-        price_cond = {}
-        if min_p is not None:
-            price_cond["$gte"] = float(min_p)
-        if max_p is not None:
-            price_cond["$lte"] = float(max_p)
-        query["price"] = price_cond
-
-    prods_cursor = list(db["products"].find(query).sort("created_at", -1).limit(max(1, min(limit, 200))))
-    order_map = {str(oid): idx for idx, oid in enumerate(valid_oids)}
-    if order_map:
-        prods_cursor.sort(key=lambda p: (0, order_map[str(p["_id"])]) if str(p["_id"]) in order_map else (1, 0))
-
     slider_items = []
-    if prods_cursor:
+    if valid_oids:
+        query: dict = {
+            "_id": {"$in": valid_oids},
+            "is_active": {"$ne": False},
+            "status": {"$ne": "draft"},
+            "approval_status": {"$in": [None, "approved", "active"]},
+        }
+
+        cat_filter = category or config.get("category_filter")
+        if cat_filter and cat_filter != "all":
+            query["category"] = cat_filter
+
+        dt_filter = deal_type or config.get("deal_type_filter")
+        if dt_filter and dt_filter != "all":
+            query["deal_type"] = dt_filter
+
+        min_p = min_price if min_price is not None else config.get("min_price")
+        max_p = max_price if max_price is not None else config.get("max_price")
+        if min_p is not None or max_p is not None:
+            price_cond = {}
+            if min_p is not None:
+                price_cond["$gte"] = float(min_p)
+            if max_p is not None:
+                price_cond["$lte"] = float(max_p)
+            query["price"] = price_cond
+
+        prods_cursor = list(db["products"].find(query))
+        order_map = {str(oid): idx for idx, oid in enumerate(valid_oids)}
+        prods_cursor.sort(key=lambda p: order_map.get(str(p["_id"]), 999))
+
         for p in prods_cursor:
             pid = str(p["_id"])
             name = p.get("name", "Boutique Style").strip()

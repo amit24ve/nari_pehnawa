@@ -30,7 +30,9 @@ DEFAULT_OWNER = {
     "name": "Pooja Verma",
     "role": "Founder",
     "tagline": "Timeless Indian Heritage • Handcrafted Luxury Ethnic Wear",
+    "introduction": "Founded by Pooja Verma, Nari Pehnawa is a woman-led Indian ethnic wear label rooted in the handloom heritage of Uttar Pradesh — bringing breathable, heirloom-grade craftsmanship into everyday wardrobes.",
     "quote": "My dream has always been to bring the royal elegance of authentic Indian handlooms into everyday life — handcrafted for women, by women, with uncompromised fabric purity, honest pricing, and genuine trust.",
+    "description": "Working directly with generational master weavers and rural women tailors across Uttar Pradesh, Pooja Verma personally oversees fabric purity, thread count density, color-fastness, and true Indian fit margins so every garment reflects honest pricing and lasting craft.",
     "image": "/pooja-verma.jpg",
     "origin": "Deoria & Sultanpur, Uttar Pradesh (Traditional Purvanchal Handloom & Artisan Heartland)",
     "education": "Bachelor of Arts (B.A.) • Rishi Raj Mahavidyalaya, Katka, Sultanpur (Dr. Ram Manohar Lohia Avadh University, RMLAU)",
@@ -106,7 +108,9 @@ class OwnerProfileUpdate(BaseModel):
     name: Optional[str] = None
     role: Optional[str] = None
     tagline: Optional[str] = None
+    introduction: Optional[str] = None
     quote: Optional[str] = None
+    description: Optional[str] = None
     image: Optional[str] = None
     origin: Optional[str] = None
     education: Optional[str] = None

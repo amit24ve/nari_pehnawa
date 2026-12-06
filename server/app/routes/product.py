@@ -75,46 +75,6 @@ def _auto_expire_product_deals(db) -> int:
         return 0
 
 
-def _has_live_bogo_campaign(db) -> bool:
-    """Single source of truth: if BOGO campaigns exist in flash_sales/flash_sale, at least one must be live."""
-    try:
-        from app.routes.admin import evaluate_sale_live, get_now_ist
-        now_ist = get_now_ist()
-        sales = list(db["flash_sales"].find({"deal_type": "bogo"}))
-        if sales:
-            return any(evaluate_sale_live(s, now_ist)[0] for s in sales)
-        legacy = db["flash_sale"].find_one({"key": "active_sale", "deal_type": "bogo"})
-        if legacy:
-            return bool(evaluate_sale_live(legacy, now_ist)[0])
-        return True
-    except Exception:
-        return True
-
-
-def _is_bogo_offer_active(db, prod: dict) -> bool:
-    """Single source of truth for whether a product's BOGO offer is active on storefront and checkout."""
-    if not isinstance(prod, dict):
-        return False
-    is_bogo_type = (
-        str(prod.get("deal_type") or "").lower() == "bogo"
-        or "bogo" in str(prod.get("deal_text") or "").lower()
-    )
-    if not is_bogo_type:
-        return False
-    if prod.get("offer_visibility") is False:
-        return False
-    if not _has_live_bogo_campaign(db):
-        return False
-    now_dt = datetime.now(timezone.utc)
-    start_dt = _parse_iso_datetime(prod.get("bogo_start_date"))
-    end_dt = _parse_iso_datetime(prod.get("bogo_end_date"))
-    if start_dt and now_dt < start_dt:
-        return False
-    if end_dt and now_dt > end_dt:
-        return False
-    return True
-
-
 def send_new_product_newsletter(product_id: str, product_name: str, product_price: float, product_image: str):
     from datetime import datetime, timezone
     db = get_database()
@@ -365,8 +325,6 @@ def get_products(
 
         if on_sale is not None:
             if on_sale:
-                _auto_expire_product_deals(db)
-                live_bogo = _has_live_bogo_campaign(db)
                 sale_cond = {
                     "on_sale": True,
                     "offer_visibility": {"$ne": False},
@@ -377,8 +335,6 @@ def get_products(
                         {"mega_sale_price": {"$gt": 0}}
                     ]
                 }
-                if not live_bogo:
-                    sale_cond["deal_type"] = {"$ne": "bogo"}
                 if "$and" in query:
                     query["$and"].append(sale_cond)
                 elif "$or" in query:
@@ -498,8 +454,6 @@ def get_product_count(
             query["category"] = {"$regex": category, "$options": "i"}
         if on_sale is not None:
             if on_sale:
-                _auto_expire_product_deals(db)
-                live_bogo = _has_live_bogo_campaign(db)
                 sale_cond = {
                     "on_sale": True,
                     "offer_visibility": {"$ne": False},
@@ -510,8 +464,6 @@ def get_product_count(
                         {"mega_sale_price": {"$gt": 0}}
                     ]
                 }
-                if not live_bogo:
-                    sale_cond["deal_type"] = {"$ne": "bogo"}
                 if "$and" in query:
                     query["$and"].append(sale_cond)
                 elif "$or" in query:
@@ -757,6 +709,8 @@ def toggle_bogo_deal(payload: BogoToggleRequest, current_user: dict = Depends(re
                     "deal_type": None,
                     "deal_text": None,
                     "sale_title": None,
+                    "on_sale": False,
+                    "offer_type": "none",
                     "mega_sale_price": None,
                     "buy_qty": None,
                     "get_free_qty": None,
