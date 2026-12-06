@@ -112,25 +112,16 @@ const OwnerPage = () => {
         const res = await fetch(`${API_BASE}/owner/?_t=${Date.now()}`);
         if (res.ok) {
           const data = await res.json();
-          if (data && data.name) {
-            // Only selected dynamic owner fields are hydrated from DB;
-            // all remaining business story, values, trust & process sections stay static.
+          if (data) {
+            // Only the 4 Admin-editable fields (Image, Introduction, Thoughts, Description)
+            // are dynamic; all other Owner & business sections stay static.
             setOwner((prev) => ({
               ...prev,
-              name: data.name ?? prev.name,
-              role: data.role || prev.role || "Founder",
-              tagline:
-                data.tagline && !data.tagline.includes("Tadka")
-                  ? data.tagline
-                  : prev.tagline,
+              image: data.image || prev.image,
               introduction: data.introduction ?? prev.introduction,
               quote: data.quote ?? prev.quote,
               description: data.description ?? prev.description,
-              image: data.image ?? prev.image,
-              origin: data.origin ?? prev.origin,
-              education: data.education ?? prev.education,
-              craft_expertise: data.craft_expertise ?? prev.craft_expertise,
-              core_mission: data.core_mission ?? prev.core_mission,
+              updated_at: data.updated_at || null,
             }));
           }
         }
@@ -205,7 +196,7 @@ const OwnerPage = () => {
     };
   }, []);
 
-  const ownerImg = resolveImageUrl(owner.image, "/pooja-verma.jpg");
+  const ownerImg = resolveImageUrl(owner.image, "/pooja-verma.jpg", owner.updated_at);
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-white text-stone-900 font-sans selection:bg-[#780016] selection:text-white">
@@ -256,20 +247,20 @@ const OwnerPage = () => {
       <main className="flex-grow w-full">
 
         {/* 1. Full-Width Editorial Hero Header (Deep Burgundy Charcoal) */}
-        <section className="w-full bg-gradient-to-br from-[#190508] via-[#28080E] to-[#141211] text-white py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
-          <div className="w-full max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-3xl space-y-3">
-              <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.26em] text-[#D4AF37]">
+        <section className="w-full bg-gradient-to-br from-[#190508] via-[#28080E] to-[#141211] text-white py-10 sm:py-16 lg:py-24 px-5 sm:px-8 lg:px-14">
+          <div className="w-full max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-6 text-center lg:text-left">
+            <div className="max-w-3xl mx-auto lg:mx-0 space-y-2.5 sm:space-y-3">
+              <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] sm:tracking-[0.26em] text-[#D4AF37]">
                 The Heart &amp; Heritage of Nari Pehnawa
               </p>
               <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-white leading-tight">
                 Meet The {owner.role || "Founder"}
               </h1>
-              <p className="font-serif text-base sm:text-lg lg:text-xl text-stone-200 font-light leading-relaxed">
+              <p className="font-serif text-sm sm:text-lg lg:text-xl text-stone-200 font-light leading-relaxed">
                 {owner.tagline}
               </p>
             </div>
-            <div className="text-xs uppercase tracking-[0.22em] text-stone-300 lg:text-right">
+            <div className="text-xs uppercase tracking-[0.2em] text-stone-300 lg:text-right">
               {owner.name} &bull; {owner.role || "Founder"}
             </div>
           </div>
@@ -278,9 +269,9 @@ const OwnerPage = () => {
         {/* 2. Full-Width Balanced Split Layout: Portrait + Introduction & Profile Details (Warm Ivory) */}
         <section className="w-full bg-[#FAF6F0] border-b border-stone-200">
           <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center">
-            {/* Large Full-Width Editorial Portrait */}
-            <div className="lg:col-span-5 h-full">
-              <div className="relative w-full aspect-[4/5] sm:aspect-[3/4] lg:aspect-[4/5] overflow-hidden bg-stone-200">
+            {/* Responsive Centered Portrait on Mobile/Tablet, Full-Bleed Split on Desktop */}
+            <div className="lg:col-span-5 pt-8 px-5 sm:pt-10 lg:p-0">
+              <div className="relative w-full max-w-[340px] sm:max-w-[400px] lg:max-w-none mx-auto aspect-[4/5] overflow-hidden bg-stone-200">
                 <img
                   src={ownerImg}
                   alt={`${owner.name} - ${owner.role}`}
@@ -301,8 +292,8 @@ const OwnerPage = () => {
             </div>
 
             {/* Balanced Right Column: Introduction + Ruled Profile Dossier */}
-            <div className="lg:col-span-7 px-5 sm:px-10 lg:px-14 py-10 sm:py-14 lg:py-16 flex flex-col justify-center space-y-7">
-              <div className="space-y-2.5">
+            <div className="lg:col-span-7 px-5 sm:px-10 lg:px-14 py-8 sm:py-12 lg:py-16 flex flex-col justify-center space-y-6 sm:space-y-7 min-w-0">
+              <div className="space-y-2.5 text-center lg:text-left">
                 <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
                   {owner.role || "Founder"} &mdash; Nari Pehnawa
                 </p>
@@ -313,7 +304,7 @@ const OwnerPage = () => {
                   The Visionary Behind Handcrafted Indian Elegance
                 </p>
                 {owner.introduction && (
-                  <p className="text-sm sm:text-base text-stone-800 leading-relaxed whitespace-pre-line pt-2">
+                  <p className="text-sm sm:text-base text-stone-800 leading-relaxed whitespace-pre-line pt-2 text-left break-words">
                     {owner.introduction}
                   </p>
                 )}
