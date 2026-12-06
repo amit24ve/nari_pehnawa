@@ -37,22 +37,54 @@ const AdvertisementStrip = () => {
           if (data && data.enabled !== false && rawSlides.length > 0) {
             setDisplayMode(data.display_mode || "slider");
             setFixedAdId(data.fixed_ad_id || null);
-            setAds(rawSlides.map(item => ({
-              id: item.id,
-              kind: item.kind || (item.price !== undefined ? "product" : "promo"),
-              title: item.title || item.name || "Featured Style",
-              subtitle: item.subtitle || item.category || "Authentic Ethnic Wear",
-              badge: item.badge || (item.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED"),
-              cta_text: item.cta_text || "Shop Now",
-              price: item.price,
-              original_price: item.original_price,
-              discount_percentage: item.discount_percentage,
-              image: item.image || "",
-              mobile_image: item.mobile_image || item.image || "",
-              link: item.link || `/product/${item.id}`,
-              deal_type: item.deal_type,
-              updated_at: item.updated_at || null,
-            })));
+            const normalizedSlides = [];
+            const seenIds = new Set();
+            for (const item of rawSlides) {
+              if (item?.ad_source === "product" && Array.isArray(item.products) && item.products.length > 0) {
+                for (const prod of item.products) {
+                  const pid = String(prod.id || "");
+                  if (!pid || seenIds.has(pid)) continue;
+                  seenIds.add(pid);
+                  normalizedSlides.push({
+                    id: pid,
+                    kind: "product",
+                    title: prod.name || item.title || "Featured Style",
+                    subtitle: prod.category || item.subtitle || "Authentic Ethnic Wear",
+                    badge: item.badge || (prod.discount_percentage ? `${prod.discount_percentage}% OFF` : "FEATURED"),
+                    cta_text: item.cta_text || "Shop Now",
+                    price: prod.price,
+                    original_price: prod.original_price,
+                    discount_percentage: prod.discount_percentage,
+                    image: prod.image || item.image || "",
+                    mobile_image: prod.image || item.mobile_image || "",
+                    link: prod.link || `/product/${pid}`,
+                    deal_type: prod.deal_type,
+                    updated_at: item.updated_at || null,
+                  });
+                }
+              } else {
+                const sid = String(item.id || "");
+                if (item.kind === "product" && sid && seenIds.has(sid)) continue;
+                if (item.kind === "product" && sid) seenIds.add(sid);
+                normalizedSlides.push({
+                  id: item.id,
+                  kind: item.kind || (item.price !== undefined ? "product" : "promo"),
+                  title: item.title || item.name || "Featured Style",
+                  subtitle: item.subtitle || item.category || "Authentic Ethnic Wear",
+                  badge: item.badge || (item.deal_type === "bogo" ? "BUY 1 GET 1 FREE" : "FEATURED"),
+                  cta_text: item.cta_text || "Shop Now",
+                  price: item.price,
+                  original_price: item.original_price,
+                  discount_percentage: item.discount_percentage,
+                  image: item.image || "",
+                  mobile_image: item.mobile_image || item.image || "",
+                  link: item.link || `/product/${item.id}`,
+                  deal_type: item.deal_type,
+                  updated_at: item.updated_at || null,
+                });
+              }
+            }
+            setAds(normalizedSlides);
             if (data.campaign_title) {
               setCampaignTitle(data.campaign_title);
             }

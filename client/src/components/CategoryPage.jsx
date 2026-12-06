@@ -577,7 +577,7 @@ const CategoryPage = ({ categoryName: propCategoryName }) => {
           className="w-full h-full object-cover object-top transition-opacity duration-700"
         />
 
-        {slug !== "sale" && (
+        {slug !== "sale" && slug !== "new-arrivals" && (
           <>
             {/* Dark gradient overlay */}
             <div

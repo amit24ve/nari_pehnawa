@@ -492,11 +492,19 @@ const AdvertisementManagement = () => {
       });
 
       if (res.ok) {
-        setSuccess(editingAd ? "Advertisement updated!" : "Advertisement created!");
-        setTimeout(() => setSuccess(null), 3000);
+        setSuccess(
+          formData.ad_source === "product" && formData.status === "active"
+            ? "Internal product advertisement saved & synced to Homepage Slider!"
+            : editingAd
+            ? "Advertisement updated!"
+            : "Advertisement created!"
+        );
+        setTimeout(() => setSuccess(null), 3500);
         closeModal();
         fetchAds();
+        fetchCampaignData();
         fetchAnalytics();
+        window.dispatchEvent(new Event("np_cache_invalidated"));
       } else {
         const data = await res.json().catch(() => ({}));
         const msg = Array.isArray(data.detail) ? data.detail.map(d => d.msg).join("; ") : data.detail;
@@ -1238,11 +1246,16 @@ const AdvertisementManagement = () => {
               </div>
 
               {formData.ad_source === "product" && (
-                <div className="bg-amber-50/50 p-3 rounded-xl border border-amber-200 space-y-2.5">
+                <div className="bg-amber-50/50 p-3 rounded-xl border border-amber-200 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="font-bold text-stone-800">
-                      Select Products From Catalog ({formData.product_ids?.length || 0} selected)
-                    </label>
+                    <div>
+                      <label className="font-bold text-stone-800 block">
+                        Select Products From Live Catalog ({formData.product_ids?.length || 0} selected)
+                      </label>
+                      <span className="text-[10px] text-emerald-700 font-medium">
+                        Auto-fetches primary images &amp; syncs selected products into Homepage Slider (no duplicates).
+                      </span>
+                    </div>
                     <input
                       type="text"
                       value={adProductSearch}
@@ -1251,13 +1264,16 @@ const AdvertisementManagement = () => {
                       className="bg-white border border-stone-300 rounded-lg px-2.5 py-1 text-xs w-44"
                     />
                   </div>
-                  <div className="max-h-44 overflow-y-auto divide-y divide-stone-200 bg-white rounded-xl border border-stone-200">
+                  <div className="max-h-48 overflow-y-auto divide-y divide-stone-200 bg-white rounded-xl border border-stone-200">
                     {catalogProducts
                       .filter((p) => !adProductSearch.trim() || (p.name || "").toLowerCase().includes(adProductSearch.toLowerCase()))
                       .map((p) => {
                         const pid = String(p.id || p._id);
                         const checked = (formData.product_ids || []).includes(pid);
                         const sizes = Array.isArray(p.sizes) ? p.sizes : [];
+                        const primaryImg = p.images?.[0] || p.image || "";
+                        const inStock = (p.stock || 0) > 0 || sizes.length > 0;
+                        const hasDiscount = p.original_price && p.original_price > p.price;
                         return (
                           <div key={pid} className="p-2 flex flex-col gap-1.5">
                             <label className="flex items-center gap-2.5 cursor-pointer">
@@ -1267,18 +1283,63 @@ const AdvertisementManagement = () => {
                                 onChange={() => {
                                   const prev = formData.product_ids || [];
                                   const next = checked ? prev.filter((id) => id !== pid) : [...prev, pid];
-                                  setFormData({ ...formData, product_ids: next });
+                                  const firstProd = catalogProducts.find((cp) => String(cp.id || cp._id) === next[0]);
+                                  const autoImg = firstProd ? (firstProd.images?.[0] || firstProd.image || "") : "";
+                                  const autoLink = next[0] ? `/product/${next[0]}` : "/category/sale";
+                                  setFormData((fd) => ({
+                                    ...fd,
+                                    product_ids: next,
+                                    image: !checked && !fd.image ? autoImg : (next.length === 0 ? "" : fd.image || autoImg),
+                                    link: !fd.link || fd.link === "/category/sale" || fd.link.startsWith("/product/") ? autoLink : fd.link,
+                                  }));
                                 }}
                                 className="accent-[#780016]"
                               />
-                              <img
-                                src={resolveImageUrl(p.images?.[0] || p.image || "", "", p.updated_at)}
-                                alt={p.name}
-                                className="w-8 h-8 rounded object-cover border border-stone-200 shrink-0"
-                              />
-                              <span className="font-semibold text-stone-900 flex-1 line-clamp-1">{p.name}</span>
-                              <span className="font-mono font-bold text-[#780016]">₹{Number(p.price || 0).toLocaleString("en-IN")}</span>
+                              {primaryImg ? (
+                                <img
+                                  src={resolveImageUrl(primaryImg, "", p.updated_at)}
+                                  alt={p.name}
+                                  className="w-9 h-9 rounded object-cover border border-stone-200 shrink-0"
+                                />
+                              ) : (
+                                <div className="w-9 h-9 rounded bg-stone-100 border border-stone-200 flex items-center justify-center text-[9px] text-stone-400 shrink-0">
+                                  No img
+                                </div>
+                              )}
+                              <div className="flex-1 min-w-0">
+                                <div className="font-semibold text-stone-900 line-clamp-1">{p.name}</div>
+                                <div className="text-[10px] text-stone-500 flex items-center gap-2">
+                                  <span className="font-mono">SKU: {p.sku || pid.slice(-8)}</span>
+                                  <span className={inStock ? "text-emerald-700 font-semibold" : "text-red-600 font-semibold"}>
+                                    {inStock ? "In Stock" : "Out of Stock"}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <div className="font-mono font-bold text-[#780016]">₹{Number(p.price || 0).toLocaleString("en-IN")}</div>
+                                {hasDiscount && (
+                                  <div className="text-[10px] text-stone-400 line-through">₹{Number(p.original_price).toLocaleString("en-IN")}</div>
+                                )}
+                              </div>
                             </label>
+                            {checked && Array.isArray(p.images) && p.images.length > 1 && (
+                              <div className="pl-7 flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] text-stone-500 font-semibold">Gallery:</span>
+                                {p.images.slice(0, 5).map((gImg, gIdx) => (
+                                  <button
+                                    key={gIdx}
+                                    type="button"
+                                    onClick={() => setFormData((fd) => ({ ...fd, image: gImg }))}
+                                    className={`w-7 h-7 rounded overflow-hidden border cursor-pointer ${
+                                      formData.image === gImg ? "border-[#780016] ring-1 ring-[#780016]" : "border-stone-200"
+                                    }`}
+                                    title="Use as primary ad image"
+                                  >
+                                    <img src={resolveImageUrl(gImg, "", p.updated_at)} alt="" className="w-full h-full object-cover" />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                             {checked && sizes.length > 0 && (
                               <div className="pl-7 flex flex-wrap gap-1.5">
                                 {sizes.map((sz, sIdx) => {
@@ -1307,6 +1368,55 @@ const AdvertisementManagement = () => {
                         );
                       })}
                   </div>
+
+                  {/* Live Multi-Card Product Advertisement Preview */}
+                  {(formData.product_ids || []).length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-bold text-stone-700">
+                        Live Slider Preview ({formData.product_ids.length} product {formData.product_ids.length === 1 ? "card" : "cards"}):
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {(formData.product_ids || []).map((selId, cIdx) => {
+                          const sp = catalogProducts.find((cp) => String(cp.id || cp._id) === selId);
+                          if (!sp) return null;
+                          const cImg = sp.images?.[0] || sp.image || "";
+                          const discPct = sp.original_price && sp.original_price > sp.price
+                            ? Math.round(((sp.original_price - sp.price) / sp.original_price) * 100)
+                            : 0;
+                          return (
+                            <div key={selId} className="bg-white rounded-xl border border-stone-200 overflow-hidden shadow-2xs">
+                              <div className="relative h-24 bg-stone-100">
+                                {cImg ? (
+                                  <img
+                                    src={resolveImageUrl(cImg, "", sp.updated_at)}
+                                    alt={sp.name}
+                                    className="w-full h-full object-cover object-top"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[10px] text-stone-400">No image</div>
+                                )}
+                                {discPct > 0 && (
+                                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-[#780016] text-white text-[9px] font-bold">
+                                    {discPct}% OFF
+                                  </span>
+                                )}
+                                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px]">
+                                  Card {cIdx + 1}
+                                </span>
+                              </div>
+                              <div className="p-2">
+                                <div className="font-bold text-stone-900 text-[11px] line-clamp-1">{sp.name}</div>
+                                <div className="text-[11px] font-mono font-bold text-[#780016]">
+                                  ₹{Number(sp.price || 0).toLocaleString("en-IN")}
+                                </div>
+                                <div className="text-[9px] text-stone-400 truncate">/product/{selId}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

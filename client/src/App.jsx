@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense, lazy } from "react";
 import useSEO from "./hooks/useSEO";
 import { startCacheSync } from "./utils/cacheSync";
 import {
@@ -21,75 +21,75 @@ import WatchAndBuy from "./components/WatchAndBuy";
 import CelebApprovedLooks from "./components/CelebApprovedLooks";
 import WomenOfBunaai from "./components/WomenOfBunaai";
 import AsFeaturedOn from "./components/AsFeaturedOn";
-import CategoryPage from "./components/CategoryPage";
-import ProductPage from "./components/ProductPage";
-import Cart from "./components/Cart";
-import WishlistPage from "./components/WishlistPage";
+const CategoryPage = lazy(() => import("./components/CategoryPage"));
+const ProductPage = lazy(() => import("./components/ProductPage"));
+const Cart = lazy(() => import("./components/Cart"));
+const WishlistPage = lazy(() => import("./components/WishlistPage"));
 import Footer from "./components/Footer";
 import LoadingScreen from "./components/LoadingScreen";
 import WelcomePopup from "./components/WelcomePopup";
 import SellerRegisterModal from "./components/SellerRegisterModal";
-import GoogleAuthCallback from "./components/GoogleAuthCallback";
-import OwnerPage from "./components/OwnerPage";
-import AboutUs from "./components/AboutUs";
-import SupportPages from "./components/SupportPages";
-import PublicOrderTracking from "./components/PublicOrderTracking";
+const GoogleAuthCallback = lazy(() => import("./components/GoogleAuthCallback"));
+const OwnerPage = lazy(() => import("./components/OwnerPage"));
+const AboutUs = lazy(() => import("./components/AboutUs"));
+const SupportPages = lazy(() => import("./components/SupportPages"));
+const PublicOrderTracking = lazy(() => import("./components/PublicOrderTracking"));
 import "./App.css";
 import AIChatbot from "./components/AIChatbot";
-import AdminLayout from "./admin/AdminLayout";
-import Dashboard from "./admin/Dashboard";
-import Users from "./admin/Users";
-import Products from "./admin/Products";
-import Orders from "./admin/Orders";
-import AdminCategories from "./admin/Categories";
-import Reviews from "./admin/Reviews";
-import Settings from "./admin/Settings";
-import PaymentHistory from "./admin/PaymentHistory";
-import Visitors from "./admin/Visitors";
-import HeroBanners from "./admin/HeroBanners";
-import AdvertisementManagement from "./admin/AdvertisementManagement";
-import Inquiries from "./admin/Inquiries";
-import AdminAnnouncementsModal from "./admin/AdminAnnouncementsModal";
-import Collaborations from "./admin/Collaborations";
-import Sellers from "./admin/Sellers";
-import Warehouses from "./admin/Warehouses";
-import OwnerManagement from "./admin/OwnerManagement";
-import CreatorDashboard from "./components/CreatorDashboard";
+const AdminLayout = lazy(() => import("./admin/AdminLayout"));
+const Dashboard = lazy(() => import("./admin/Dashboard"));
+const Users = lazy(() => import("./admin/Users"));
+const Products = lazy(() => import("./admin/Products"));
+const Orders = lazy(() => import("./admin/Orders"));
+const AdminCategories = lazy(() => import("./admin/Categories"));
+const Reviews = lazy(() => import("./admin/Reviews"));
+const Settings = lazy(() => import("./admin/Settings"));
+const PaymentHistory = lazy(() => import("./admin/PaymentHistory"));
+const Visitors = lazy(() => import("./admin/Visitors"));
+const HeroBanners = lazy(() => import("./admin/HeroBanners"));
+const AdvertisementManagement = lazy(() => import("./admin/AdvertisementManagement"));
+const Inquiries = lazy(() => import("./admin/Inquiries"));
+const AdminAnnouncementsModal = lazy(() => import("./admin/AdminAnnouncementsModal"));
+const Collaborations = lazy(() => import("./admin/Collaborations"));
+const Sellers = lazy(() => import("./admin/Sellers"));
+const Warehouses = lazy(() => import("./admin/Warehouses"));
+const OwnerManagement = lazy(() => import("./admin/OwnerManagement"));
+const CreatorDashboard = lazy(() => import("./components/CreatorDashboard"));
 import RequireAuth from "./admin/RequireAuth";
 import { AuthProvider, useAuth } from "./context/AuthProvider";
 import LoginModal from "./components/LoginModal";
 import { WishlistProvider } from "./context/WishlistProvider";
 import { CartProvider } from "./context/CartProvider";
 import { SellerAuthProvider } from "./seller/SellerAuthContext";
-import SellerLayout from "./seller/SellerLayout";
-import SellerLogin from "./seller/SellerLogin";
-import SellerRegister from "./seller/SellerRegister";
-import SellerDashboard from "./seller/SellerDashboard";
-import SellerProducts from "./seller/SellerProducts";
-import SellerAddProduct from "./seller/SellerAddProduct";
-import SellerPackaging from "./seller/SellerPackaging";
-import SellerInquiries from "./seller/SellerInquiries";
-import SellerProfile from "./seller/SellerProfile";
-import SellerOrders from "./seller/SellerOrders";
-import SellerInventory from "./seller/SellerInventory";
-import SellerFinance from "./seller/SellerFinance";
-import SellerReturns from "./seller/SellerReturns";
-import SellerReports from "./seller/SellerReports";
-import SellerWarehouse from "./seller/SellerWarehouse";
+const SellerLayout = lazy(() => import("./seller/SellerLayout"));
+const SellerLogin = lazy(() => import("./seller/SellerLogin"));
+const SellerRegister = lazy(() => import("./seller/SellerRegister"));
+const SellerDashboard = lazy(() => import("./seller/SellerDashboard"));
+const SellerProducts = lazy(() => import("./seller/SellerProducts"));
+const SellerAddProduct = lazy(() => import("./seller/SellerAddProduct"));
+const SellerPackaging = lazy(() => import("./seller/SellerPackaging"));
+const SellerInquiries = lazy(() => import("./seller/SellerInquiries"));
+const SellerProfile = lazy(() => import("./seller/SellerProfile"));
+const SellerOrders = lazy(() => import("./seller/SellerOrders"));
+const SellerInventory = lazy(() => import("./seller/SellerInventory"));
+const SellerFinance = lazy(() => import("./seller/SellerFinance"));
+const SellerReturns = lazy(() => import("./seller/SellerReturns"));
+const SellerReports = lazy(() => import("./seller/SellerReports"));
+const SellerWarehouse = lazy(() => import("./seller/SellerWarehouse"));
 
 // User account (no separate dashboard — pages are reached only via the
 // navbar's profile dropdown, rendered inside the normal site layout)
-import AccountLayout from "./user/AccountLayout";
-import UserProfile from "./user/Profile";
-import UserCoins from "./user/CoinsWallet";
-import UserOrders from "./user/Orders";
-import UserSettings from "./user/Settings";
+const AccountLayout = lazy(() => import("./user/AccountLayout"));
+const UserProfile = lazy(() => import("./user/Profile"));
+const UserCoins = lazy(() => import("./user/CoinsWallet"));
+const UserOrders = lazy(() => import("./user/Orders"));
+const UserSettings = lazy(() => import("./user/Settings"));
 import AdvertisementStrip from "./components/AdvertisementStrip";
 import AdPlacementSlot from "./components/AdPlacementSlot";
 import TrustFeaturesStrip from "./components/TrustFeaturesStrip";
 import InteractiveCampaignBanner from "./components/InteractiveCampaignBanner";
 import ErrorBoundary from "./components/ErrorBoundary";
-import CommonLogin from "./components/CommonLogin";
+const CommonLogin = lazy(() => import("./components/CommonLogin"));
 
 function HomePage() {
     useSEO(
@@ -157,6 +157,7 @@ function MainLayout() {
             {/* pt: header(80px) + category strip(38px) = 118px */}
             <div className="pt-[118px]">
                 <ErrorBoundary>
+                    <Suspense fallback={<LoadingScreen />}>
                     <Routes>
                     {/* Home Page */}
                     <Route path="/" element={<HomePage />} />
@@ -285,6 +286,7 @@ function MainLayout() {
                         <Route path="settings" element={<Navigate to="/user/profile?tab=security" replace />} />
                     </Route>
                 </Routes>
+                </Suspense>
                 </ErrorBoundary>
             </div>
             <Footer />
@@ -343,6 +345,7 @@ function App() {
                             <WishlistProvider>
                             <SellerRegisterModal />
                             <CentralizedLoginModal />
+                            <Suspense fallback={<LoadingScreen />}>
                             <Routes>
                                 {/* Admin Pages (protected) - No Navbar/Footer */}
                                 <Route
@@ -522,6 +525,7 @@ function App() {
                                     they share the normal Navbar/Footer) */}
                                 <Route path="*" element={<MainLayout />} />
                             </Routes>
+                            </Suspense>
                         </WishlistProvider>
                     </CartProvider>
                 </SellerAuthProvider>

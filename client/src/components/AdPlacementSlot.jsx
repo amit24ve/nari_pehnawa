@@ -96,6 +96,65 @@ export default function AdPlacementSlot({ placement = "between_sections", classN
   return (
     <section className={`max-w-7xl mx-auto px-4 sm:px-6 my-4 space-y-4 ${className}`}>
       {ads.map((ad) => {
+        if ((ad.ad_source || "external").toLowerCase() === "product" && Array.isArray(ad.products) && ad.products.length > 0) {
+          return (
+            <div key={ad.id} className="bg-white rounded-2xl border border-stone-200 p-4 sm:p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  {ad.badge && (
+                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#780016] text-white mb-1">
+                      {ad.badge}
+                    </span>
+                  )}
+                  <h3 className="text-lg sm:text-xl font-serif font-bold text-stone-900">
+                    {ad.title || ad.name || "Featured Collection"}
+                  </h3>
+                  {ad.subtitle && <p className="text-xs sm:text-sm text-stone-500">{ad.subtitle}</p>}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+                {ad.products.map((prod) => (
+                  <Link
+                    key={prod.id}
+                    to={prod.link || `/product/${prod.id}`}
+                    onClick={() => trackEvent(ad.id, "click")}
+                    className="group bg-stone-50 rounded-xl border border-stone-200 overflow-hidden hover:border-[#780016] hover:shadow-md transition flex flex-col"
+                  >
+                    <div className="relative aspect-[3/4] bg-stone-100 overflow-hidden">
+                      <SmartImage
+                        src={resolveImageUrl(prod.image, "", ad.updated_at)}
+                        alt={prod.name}
+                        sizes="(max-width: 640px) 50vw, 25vw"
+                        className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {prod.discount_percentage > 0 && (
+                        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#780016] text-white">
+                          {prod.discount_percentage}% OFF
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-3 space-y-1 flex-1 flex flex-col justify-between">
+                      <div className="text-xs sm:text-sm font-semibold text-stone-900 line-clamp-1 group-hover:text-[#780016]">
+                        {prod.name}
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-sm font-bold text-[#780016]">
+                          ₹{Number(prod.price || 0).toLocaleString("en-IN")}
+                        </span>
+                        {prod.original_price && prod.original_price > prod.price && (
+                          <span className="text-[11px] text-stone-400 line-through">
+                            ₹{Number(prod.original_price).toLocaleString("en-IN")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
         const adType = (ad.advertisement_type || "image_text").toLowerCase();
         const isTextOnly = adType === "text";
         const isVideo = adType === "video" || adType === "video_text";

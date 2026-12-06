@@ -210,17 +210,58 @@ def _hydrate_ad_products(db, ad_doc: dict) -> List[dict]:
         hydrated.append({
             "id": pid,
             "name": p.get("name", "Boutique Style"),
+            "sku": p.get("sku") or pid[-8:],
             "category": p.get("category", "Kurtis"),
             "price": price,
             "original_price": orig_price if orig_price > price else None,
             "discount_percentage": disc_pct,
             "image": main_img,
+            "images": [img for img in imgs if isinstance(img, str) and img.strip()],
             "link": f"/product/{pid}",
             "deal_type": p.get("deal_type"),
             "stock": int(p.get("stock") or 0),
             "variants": matching_variants,
         })
     return hydrated
+
+
+def _sync_product_ad_to_slider(db, doc: dict) -> None:
+    """
+    When an Internal Product-Based Advertisement is created/updated as active,
+    automatically populate its primary image if unset and sync its product_ids
+    into ad_slider_campaign without creating duplicates.
+    """
+    if (doc.get("ad_source") or "external").strip().lower() != "product":
+        return
+    prods = _hydrate_ad_products(db, doc)
+    if prods and not (doc.get("image") or "").strip():
+        doc["image"] = prods[0].get("image") or ""
+        if doc.get("_id"):
+            db["advertisements"].update_one({"_id": doc["_id"]}, {"$set": {"image": doc["image"]}})
+
+    placement = (doc.get("placement") or "below_hero").strip().lower()
+    if doc.get("is_active") and doc.get("status") == "active" and placement in ("below_hero", "homepage_slider", ""):
+        cfg = db["admin_settings"].find_one({"key": "ad_slider_campaign"}) or {}
+        existing_ids = [str(x) for x in (cfg.get("selected_product_ids") or []) if str(x).strip()]
+        seen = set(existing_ids)
+        merged = list(existing_ids)
+        for pid in (doc.get("product_ids") or []):
+            spid = str(pid).strip()
+            if spid and spid not in seen:
+                seen.add(spid)
+                merged.append(spid)
+        db["admin_settings"].update_one(
+            {"key": "ad_slider_campaign"},
+            {
+                "$set": {
+                    "key": "ad_slider_campaign",
+                    "is_enabled": True,
+                    "selected_product_ids": merged,
+                    "updated_at": now_utc(),
+                }
+            },
+            upsert=True,
+        )
 
 
 def _parse_ad_dt(value: Optional[str], is_end: bool = False) -> Optional[datetime]:
@@ -376,6 +417,7 @@ def create_ad(data: AdCreate, _admin=Depends(require_admin)):
     doc["updated_at"] = now_utc()
     result = db["advertisements"].insert_one(doc)
     doc["_id"] = result.inserted_id
+    _sync_product_ad_to_slider(db, doc)
     clear_api_cache()
     return _fmt(doc)
 
@@ -478,6 +520,7 @@ def update_ad(ad_id: str, data: AdUpdate, _admin=Depends(require_admin)):
     )
     if not result:
         raise HTTPException(status_code=404, detail="Advertisement not found")
+    _sync_product_ad_to_slider(db, result)
     clear_api_cache()
     return _fmt(result)
 
@@ -738,15 +781,54 @@ def get_slider_products(
                 "updated_at": str(p.get("updated_at") or p.get("created_at") or ""),
             })
 
-    merged_slides = custom_ads + slider_items
+    # Expand product-based custom ads into per-product cards and deduplicate against slider_items
+    expanded_slides = []
+    seen_product_ids = set()
+    for ad_card in custom_ads:
+        if ad_card.get("ad_source") == "product" and ad_card.get("products"):
+            for p in ad_card["products"]:
+                pid = str(p.get("id") or "")
+                if not pid or pid in seen_product_ids:
+                    continue
+                seen_product_ids.add(pid)
+                expanded_slides.append({
+                    "id": pid,
+                    "ad_id": ad_card["id"],
+                    "kind": "product",
+                    "ad_source": "product",
+                    "name": p.get("name") or ad_card.get("title") or "Featured Style",
+                    "title": p.get("name") or ad_card.get("title") or "Featured Style",
+                    "subtitle": p.get("category") or ad_card.get("subtitle") or "Kurtis",
+                    "price": p.get("price"),
+                    "original_price": p.get("original_price"),
+                    "discount_percentage": p.get("discount_percentage") or 0,
+                    "image": p.get("image") or ad_card.get("image") or "",
+                    "category": p.get("category") or "Kurtis",
+                    "deal_type": p.get("deal_type"),
+                    "badge": ad_card.get("badge") or (f"{p.get('discount_percentage')}% OFF" if p.get("discount_percentage") else "FEATURED"),
+                    "cta_text": ad_card.get("cta_text") or "Shop Now",
+                    "link": p.get("link") or f"/product/{pid}",
+                    "stock": p.get("stock", 0),
+                    "in_stock": p.get("stock", 0) > 0 or bool(p.get("variants")),
+                    "updated_at": ad_card.get("updated_at") or "",
+                })
+        else:
+            expanded_slides.append(ad_card)
+
+    for prod_slide in slider_items:
+        pid = str(prod_slide.get("id") or "")
+        if pid and pid not in seen_product_ids:
+            seen_product_ids.add(pid)
+            expanded_slides.append(prod_slide)
+
     return {
-        "enabled": len(merged_slides) > 0,
+        "enabled": len(expanded_slides) > 0,
         "campaign_title": config.get("campaign_title", "Trending Boutique Styles"),
         "display_mode": config.get("display_mode", "slider"),
         "fixed_ad_id": config.get("fixed_ad_id"),
-        "total": len(merged_slides),
+        "total": len(expanded_slides),
         "auto_slide_speed": config.get("auto_slide_speed", 3500),
         "custom_ads": custom_ads,
         "products": slider_items,
-        "slides": merged_slides,
+        "slides": expanded_slides,
     }
