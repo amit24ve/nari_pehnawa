@@ -247,14 +247,14 @@ const OwnerPage = () => {
       <main className="flex-grow w-full">
 
         {/* 1. Full-Width Editorial Hero Header (Deep Burgundy Charcoal) */}
-        <section className="w-full bg-gradient-to-br from-[#190508] via-[#28080E] to-[#141211] text-white py-10 sm:py-16 lg:py-24 px-5 sm:px-8 lg:px-14">
+        <section className="w-full bg-gradient-to-br from-[#190508] via-[#28080E] to-[#141211] text-white py-10 sm:py-16 lg:py-24 px-4 sm:px-8 lg:px-14">
           <div className="w-full max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-6 text-center lg:text-left">
             <div className="max-w-3xl mx-auto lg:mx-0 space-y-2.5 sm:space-y-3">
               <p className="text-[11px] sm:text-xs font-medium uppercase tracking-[0.22em] sm:tracking-[0.26em] text-[#D4AF37]">
                 The Heart &amp; Heritage of Nari Pehnawa
               </p>
               <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-white leading-tight">
-                Meet The {owner.role || "Founder"}
+                Meet the Owner
               </h1>
               <p className="font-serif text-sm sm:text-lg lg:text-xl text-stone-200 font-light leading-relaxed">
                 {owner.tagline}
@@ -266,12 +266,12 @@ const OwnerPage = () => {
           </div>
         </section>
 
-        {/* 2. Full-Width Balanced Split Layout: Portrait + Introduction & Profile Details (Warm Ivory) */}
+        {/* 2. Full-Width Balanced Split Layout: Image -> Introduction -> Dossier (Strict Single Column on Mobile via flex-col) */}
         <section className="w-full bg-[#FAF6F0] border-b border-stone-200">
-          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center">
-            {/* Responsive Centered Portrait on Mobile/Tablet, Full-Bleed Split on Desktop */}
-            <div className="lg:col-span-5 pt-8 px-5 sm:pt-10 lg:p-0">
-              <div className="relative w-full max-w-[340px] sm:max-w-[400px] lg:max-w-none mx-auto aspect-[4/5] overflow-hidden bg-stone-200">
+          <div className="w-full max-w-7xl mx-auto flex flex-col lg:grid lg:grid-cols-12 items-center">
+            {/* Full-Width Uncropped Portrait on Mobile, Split Column on Desktop */}
+            <div className="w-full lg:col-span-5">
+              <div className="w-full overflow-hidden bg-stone-200">
                 <img
                   src={ownerImg}
                   alt={`${owner.name} - ${owner.role}`}
@@ -280,7 +280,7 @@ const OwnerPage = () => {
                   loading="eager"
                   fetchPriority="high"
                   decoding="sync"
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-auto lg:aspect-[4/5] lg:object-cover lg:object-top block"
                   onError={(e) => {
                     if (!e.currentTarget.dataset.triedFallback) {
                       e.currentTarget.dataset.triedFallback = "true";
@@ -291,9 +291,9 @@ const OwnerPage = () => {
               </div>
             </div>
 
-            {/* Balanced Right Column: Introduction + Ruled Profile Dossier */}
-            <div className="lg:col-span-7 px-5 sm:px-10 lg:px-14 py-8 sm:py-12 lg:py-16 flex flex-col justify-center space-y-6 sm:space-y-7 min-w-0">
-              <div className="space-y-2.5 text-center lg:text-left">
+            {/* Introduction directly below Image on Mobile, Right Column on Desktop */}
+            <div className="w-full lg:col-span-7 px-4 sm:px-10 lg:px-14 py-8 sm:py-12 lg:py-16 flex flex-col justify-center space-y-6 sm:space-y-7 min-w-0">
+              <div className="space-y-2.5 text-left">
                 <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
                   {owner.role || "Founder"} &mdash; Nari Pehnawa
                 </p>
@@ -310,7 +310,8 @@ const OwnerPage = () => {
                 )}
               </div>
 
-              <dl className="border-t border-stone-300 divide-y divide-stone-300/80">
+              {/* Desktop Dossier (kept beside image on desktop; on mobile shown after Thoughts & Description so exact sequence holds) */}
+              <dl className="hidden lg:block border-t border-stone-300 divide-y divide-stone-300/80">
                 {owner.origin && (
                   <div className="py-3.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-8">
                     <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500 sm:w-44 flex-shrink-0">
@@ -360,14 +361,14 @@ const OwnerPage = () => {
         </section>
 
         {/* 3. Full-Width Owner Thoughts & Leadership Description (Deep Charcoal) */}
-        <section className="w-full bg-[#161413] text-stone-100 py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14">
-          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-            <div className="lg:col-span-7 space-y-4">
+        <section className="w-full bg-[#161413] text-stone-100 py-10 sm:py-16 lg:py-24 px-4 sm:px-8 lg:px-14">
+          <div className="w-full max-w-7xl mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-16 items-start">
+            <div className="w-full lg:col-span-7 space-y-4">
               <p className="text-xs font-medium uppercase tracking-[0.24em] text-[#D4AF37]">
                 Owner Thoughts
               </p>
-              <blockquote className="pl-6 border-l-2 border-[#D4AF37]">
-                <p className="font-serif text-xl sm:text-2xl lg:text-3xl text-white italic leading-relaxed font-light">
+              <blockquote className="pl-4 sm:pl-6 border-l-2 border-[#D4AF37]">
+                <p className="font-serif text-lg sm:text-2xl lg:text-3xl text-white italic leading-relaxed font-light break-words">
                   &ldquo;{owner.quote}&rdquo;
                 </p>
                 <footer className="text-xs font-medium text-stone-400 uppercase tracking-[0.2em] mt-4">
@@ -377,11 +378,11 @@ const OwnerPage = () => {
             </div>
 
             {owner.description && (
-              <div className="lg:col-span-5 space-y-3 border-t lg:border-t-0 lg:border-l border-stone-800 pt-6 lg:pt-0 lg:pl-10">
+              <div className="w-full lg:col-span-5 space-y-3 border-t lg:border-t-0 lg:border-l border-stone-800 pt-6 lg:pt-0 lg:pl-10">
                 <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#D4AF37]">
-                  Leadership &amp; Craft Stewardship
+                  Owner Description
                 </p>
-                <p className="text-sm sm:text-base text-stone-300 leading-relaxed whitespace-pre-line">
+                <p className="text-sm sm:text-base text-stone-300 leading-relaxed whitespace-pre-line break-words">
                   {owner.description}
                 </p>
               </div>
@@ -389,9 +390,39 @@ const OwnerPage = () => {
           </div>
         </section>
 
+        {/* Mobile Static Profile Dossier (shown cleanly after Thoughts & Description on mobile/tablet) */}
+        <section className="lg:hidden w-full bg-[#FAF6F0] border-b border-stone-200 px-4 sm:px-8 py-8">
+          <dl className="border-t border-stone-300 divide-y divide-stone-300/80">
+            {owner.origin && (
+              <div className="py-3.5 flex flex-col gap-1">
+                <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500">Roots &amp; Heritage</dt>
+                <dd className="text-sm text-stone-900 leading-relaxed">{owner.origin}</dd>
+              </div>
+            )}
+            {owner.education && (
+              <div className="py-3.5 flex flex-col gap-1">
+                <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500">Education</dt>
+                <dd className="text-sm text-stone-900 leading-relaxed">{owner.education}</dd>
+              </div>
+            )}
+            {owner.craft_expertise && (
+              <div className="py-3.5 flex flex-col gap-1">
+                <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500">Craft Expertise</dt>
+                <dd className="text-sm text-stone-900 leading-relaxed">{owner.craft_expertise}</dd>
+              </div>
+            )}
+            {owner.core_mission && (
+              <div className="py-3.5 flex flex-col gap-1">
+                <dt className="text-[11px] uppercase tracking-[0.2em] font-semibold text-stone-500">Core Mission</dt>
+                <dd className="text-sm text-stone-900 leading-relaxed">{owner.core_mission}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+
         {/* 4. Full-Width Business Journey & Vision (Crisp White) */}
-        <section className="w-full bg-white py-14 sm:py-20 lg:py-24 px-5 sm:px-8 lg:px-14 border-b border-stone-200">
-          <div className="w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+        <section className="w-full bg-white py-10 sm:py-16 lg:py-24 px-4 sm:px-8 lg:px-14 border-b border-stone-200">
+          <div className="w-full max-w-7xl mx-auto flex flex-col lg:grid lg:grid-cols-12 gap-8 lg:gap-16 items-start">
             <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-28">
               <p className="text-xs font-medium uppercase tracking-[0.22em] text-[#780016]">
                 Our Heritage &amp; Journey
@@ -455,7 +486,7 @@ const OwnerPage = () => {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-8">
+              <div className="flex flex-col md:grid md:grid-cols-2 gap-x-14 gap-y-8">
                 {owner.trust_items.map((item, idx) => (
                   <div key={idx} className="border-t border-white/15 pt-5 space-y-2">
                     <span className="font-serif text-xs uppercase tracking-[0.2em] text-[#D4AF37]">
@@ -491,7 +522,7 @@ const OwnerPage = () => {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-14 gap-y-8">
+              <div className="flex flex-col md:grid md:grid-cols-2 gap-x-14 gap-y-8">
                 {DEFAULT_OWNER_DATA.brand_values.map((val, idx) => (
                   <div key={idx} className="border-t border-stone-300 pt-5 space-y-2">
                     <h4 className="font-serif text-lg sm:text-xl font-semibold text-stone-900">
@@ -522,7 +553,7 @@ const OwnerPage = () => {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10">
+            <div className="flex flex-col sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-8 sm:gap-10">
               {PROCESS_STEPS.map((step, idx) => (
                 <div key={idx} className="border-t border-stone-300 pt-5 space-y-2.5">
                   <div className="flex items-baseline justify-between gap-2">
